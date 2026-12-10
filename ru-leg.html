@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cost Leg — RU</title>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --brand:#1f3864;
+    --brand-soft:#eef2f8;
+    --ink:#1f2937;
+    --muted:#6b7280;
+    --line:#d9d9d9;
+  }
+  body{margin:0;background:#fff;color:var(--ink);
+    font:14px/1.55 "Segoe UI",Calibri,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .page{max-width:920px;margin:0 auto;padding:20px 16px 100px}
+
+  .ctx{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .ctx h1{font-size:20px;font-weight:700;margin:0 0 4px;letter-spacing:-.01em;color:var(--brand)}
+  .ctx .meta{color:var(--muted);font-size:12.5px}
+  .right{flex:none;text-align:right}
+  .status{display:inline-block;font-size:11.5px;font-weight:500;padding:3px 9px;border-radius:3px;
+    background:#f1f0ee;color:#5f5e5b;white-space:nowrap}
+  .status.sub{background:#e5f2ea;color:#22684a}
+  .save{font-size:11px;color:#9b9a97;margin-top:5px}
+
+  .body{display:flex;gap:22px;align-items:flex-start}
+  .body > .card{flex:1;min-width:0}
+  .stepper{flex:0 0 166px;display:flex;flex-direction:column;gap:1px;margin:0;position:sticky;top:10px}
+  .st{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#9b9a97;width:100%;text-align:left;
+    padding:6px 8px 6px 6px;border-radius:6px;cursor:pointer;border:0;background:none;font-family:inherit}
+  .st .dot{width:18px;height:18px;border-radius:50%;background:#f1f0ee;color:#9b9a97;
+    display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600}
+  .st.active{background:var(--brand-soft);color:var(--brand)}
+  .st.active .dot{background:var(--brand);color:#fff}
+  .st.done{color:#5f5e5b}
+  .st.done .dot{background:#dbeddf;color:#22684a}
+  .st.locked{cursor:default;opacity:.55}
+
+  .card{border:1px solid var(--line);border-radius:6px;padding:20px 22px;min-height:320px}
+  .card h2{font-size:15px;font-weight:700;margin:0 0 4px;color:var(--brand);letter-spacing:.01em}
+  .card .lead{color:var(--muted);font-size:12.5px;margin:0 0 18px}
+
+  .f{margin-bottom:10px}
+  .f:last-child{margin-bottom:0}
+  .f > label{display:block;font-size:12px;font-weight:500;color:#5f5e5b;margin-bottom:4px}
+  .f > label .opt{font-weight:400;color:#9b9a97}
+  .f > label.inline{display:flex;align-items:center;gap:7px;font-weight:400;font-size:12px;color:#5f5e5b;margin:6px 0 0}
+  .f > label.inline input{width:14px;height:14px;flex:none;margin:0}
+  .row{display:flex;gap:8px}
+  .row > *{flex:1}
+  .row .narrow{flex:0 0 96px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid2 .full{grid-column:1/-1}
+
+  select,input,textarea{width:100%;padding:6px 8px;border:1px solid rgba(55,53,47,.16);
+    border-radius:4px;background:#fff;font:inherit;font-size:13px;color:#37352f}
+  select:focus,input:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.3);border-color:#2383e2}
+  textarea{resize:vertical;min-height:48px}
+
+  .seg{display:inline-flex;border:1px solid rgba(55,53,47,.14);border-radius:6px;overflow:hidden;background:#fff}
+  .seg button{border:0;background:#fff;padding:6px 14px;font:inherit;font-size:12.5px;line-height:1.25;
+    color:#5f5e5b;cursor:pointer;transition:background .1s}
+  .seg button + button{border-left:1px solid rgba(55,53,47,.14)}
+  .seg button:hover{background:#fbfbfa}
+  .seg button.on{background:var(--brand-soft);color:var(--brand);font-weight:600}
+  .seg.missing{border-color:#e0a13a;box-shadow:0 0 0 2px rgba(224,161,58,.18)}
+
+  .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+  .chip{border:1px solid rgba(55,53,47,.16);background:#fff;border-radius:20px;
+    padding:1px 8px;font:inherit;font-size:10.5px;color:#787774;cursor:pointer}
+  .chip:hover{background:#f1f6fd;border-color:#b8d4f5;color:#2b4f8f}
+
+  .trow{display:grid;grid-template-columns:1fr 54px 118px 24px;gap:6px;margin-bottom:6px;align-items:center}
+  .thead{display:grid;grid-template-columns:1fr 72px 168px 26px;gap:6px;margin-bottom:4px}
+  .thead span{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:#9b9a97}
+  .trow .tqty{text-align:center}
+  .trow .tcost{text-align:right;font-size:14px;padding-right:8px}
+  .cblock{margin:-2px 0 8px 0;padding:9px 11px 3px;background:#fbfbfa;border:1px solid #f0efed;border-radius:5px}
+  .cblock .crow{display:flex;gap:10px;flex-wrap:wrap}
+  .cblock .f{margin-bottom:6px}
+  .cblock .f > label{font-size:11.5px}
+  .del{background:#fff;border:1px solid rgba(55,53,47,.16);border-radius:4px;height:29px;
+    cursor:pointer;color:#9b9a97;font-size:14px;line-height:1;padding:0}
+  .del:hover{background:#f7f7f5}
+  .add{background:#fff;border:1px dashed rgba(55,53,47,.22);border-radius:4px;
+    padding:4px 10px;cursor:pointer;color:#5f5e5b;font:inherit;font-size:12px}
+  .add:hover{background:#f7f7f5}
+  .note{background:#f7f7f5;border-radius:4px;padding:7px 10px;font-size:11.5px;color:#5f5e5b;margin-top:6px}
+  .note.cap{background:var(--brand-soft);color:var(--brand)}
+
+  .flist{display:flex;flex-direction:column;gap:0}
+  .fline{display:flex;align-items:flex-start;gap:14px;padding:10px 0;border-bottom:1px solid #f4f4f2}
+  .fline:last-child{border-bottom:0}
+  .fline > .f{flex:1;margin-bottom:0}
+  .fline > input{flex:0 0 118px;text-align:right;margin-top:1px}
+  .fhint{font-size:11px;color:#9b9a97;line-height:1.35;margin-top:2px}
+
+  .svc{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid #f4f4f2}
+  .svc:last-of-type{border-bottom:0}
+  .svc .nm{flex:1;font-size:13px}
+  .sw{display:inline-flex;border:1px solid rgba(55,53,47,.16);border-radius:20px;overflow:hidden;flex:none;background:#fff}
+  .sw button{border:0;background:#fff;padding:3px 9px;font:inherit;font-size:11.5px;color:#9b9a97;cursor:pointer}
+  .sw button.on.in{background:#e5f2ea;color:#22684a;font-weight:600}
+  .sw button.on.ex{background:#f7ecdc;color:#8a5a17;font-weight:600}
+  .svc .numIn{flex:0 0 92px;text-align:right;padding:3px 7px;font-size:12.5px;margin-right:4px}
+  .svc .numIn:disabled{background:#fbfbfa;color:#c0bfbc;border-color:#eeedea}
+  .svc .unit{flex:0 0 auto;font-size:10.5px;color:#9b9a97;margin-right:10px;white-space:nowrap}
+  .subrow{display:flex;align-items:flex-start;gap:10px;padding:6px 0 10px 0;margin-top:-4px}
+  .subrow .subname{flex:1;padding-top:2px}
+  .subrow .subname .st{font-size:12px;color:#5f5e5b;font-weight:500}
+  .subrow .subname .sd{font-size:11px;color:#9b9a97;line-height:1.35;margin-top:2px;max-width:340px}
+  .subrow .rateIn{flex:0 0 100px;text-align:right;padding:4px 8px;font-size:13px}
+  .subrow .subhint{flex:0 0 auto;font-size:11.5px;color:#787774;text-align:right;padding-top:6px;white-space:nowrap}
+
+  table.doc{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.doc td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
+  .svc2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .svc2 .col{border:1px solid #e9e9e7;border-radius:6px;padding:9px 11px}
+  .svc2 .h{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:600;margin-bottom:6px}
+  .svc2 .h.in{color:#22684a}
+  .svc2 .h.ex{color:#b7791f}
+  .svc2 ul{margin:0;padding-left:15px;font-size:12px;line-height:1.5}
+  .svc2 li{margin-bottom:2px}
+  .svc2 li.none{list-style:none;margin-left:-15px;color:#9b9a97}
+  @media(max-width:560px){ .svc2{grid-template-columns:1fr} }
+  table.doc td.k{width:200px;color:#5f5e5b;background:#fbfbfa}
+  table.doc tr.total td{background:var(--brand-soft);font-weight:700;color:var(--brand)}
+  table.doc tr.sec td{background:var(--brand);font-weight:600;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#fff}
+
+  .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.95);
+    backdrop-filter:blur(6px);border-top:1px solid #e9e9e7;padding:10px 16px}
+  .bar .in{max-width:920px;margin:0 auto;display:flex;align-items:center;gap:8px}
+  .bar .msg{flex:1;font-size:11.5px;color:#9b9a97}
+  .btn{border:0;border-radius:5px;padding:7px 13px;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+  .btn.primary{background:var(--brand);color:#fff}
+  .btn.primary:disabled{background:#e3e3e1;color:#9b9a97;cursor:not-allowed}
+  .btn.ghost{background:#fff;border:1px solid rgba(55,53,47,.16);color:#37352f}
+  .btn.ghost:disabled{color:#c0bfbc;cursor:not-allowed}
+  .btn.ok{background:#e5f2ea;color:#22684a}
+  .hidden{display:none !important}
+  .missing{border-color:#e0a13a !important;box-shadow:0 0 0 2px rgba(224,161,58,.18) !important}
+  .err{color:#b7791f;font-size:11.5px;margin-top:4px;line-height:1.35}
+  .f > label.req::after{content:' *';color:#b7791f}
+
+  .done-head{text-align:center;padding:14px 0 6px}
+  .done-head .ico{width:42px;height:42px;border-radius:50%;background:#e5f2ea;color:#22684a;
+    display:flex;align-items:center;justify-content:center;font-size:20px;margin:0 auto 12px}
+  .divider{height:1px;background:#eeedea;margin:20px 0}
+  .revise h3{font-size:13.5px;font-weight:600;margin:0 0 6px}
+  .revise p{font-size:12.5px;color:#787774;margin:0 0 12px}
+  @media(max-width:760px){
+    .body{display:block}
+    .stepper{flex-direction:row;flex-wrap:wrap;gap:4px;margin:0 0 14px;position:static}
+    .st{width:auto;border-radius:20px;padding:4px 9px 4px 5px}
+  }
+  @media(max-width:560px){ .grid2{grid-template-columns:1fr} .trow{grid-template-columns:1fr 52px 96px 26px} }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="ctx">
+    <div>
+      <h1>FTL · Russia leg</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="right">
+      <div class="status" id="status">Draft</div>
+      <div class="save" id="save"></div>
+    </div>
+  </div>
+
+  <div class="body">
+  <div class="stepper" id="stepper"></div>
+
+  <div class="card" id="stage">
+    <section data-id="rate"></section>
+    <section data-id="free" class="hidden"></section>
+    <section data-id="guarantee" class="hidden"></section>
+    <section data-id="svc" class="hidden"></section>
+    <section data-id="review" class="hidden"></section>
+    <section data-id="done" class="hidden"></section>
+  </div>
+  </div>
+</div>
+
+<div class="bar" id="bar">
+  <div class="in">
+    <button class="btn ghost" id="back">Back</button>
+    <div class="msg" id="msg"></div>
+    <button class="btn ghost" id="copyText" style="display:none">Copy as text</button>
+    <button class="btn primary" id="next">Next</button>
+  </div>
+</div>
+
+<script>
+/* ─────────── контекст ноги (в жизни приходит из Notion) ─────────── */
+const LEG = {
+  mode:'ftl_intl',
+  gateway:'Alashankou, CN',      /* из оффера: Gateway / Border — подставляется в From */
+  unloadingPoint:'Malmyzh, RU',  /* из заявки: Point of Unloading — подставляется в To */
+  cargoValue:1500000,            /* из заявки: Cargo value — база для тарифа гарантии */
+  trucksFromOffer:null,          /* из оффера: RU trucks planned */
+  key:'leg-ru-v1'
+};
+
+/* валюта русской ноги — CNY */
+const CUR = 'CNY';
+
+const TYPES = {
+  t133r:{name:'13.3 m Refrigerated Semi-Trailer',      l:13.30,w:2.46,h:2.59,t:21.5},
+  t72l: {name:'4.25–7.2 m Light-Duty Truck',           l:7.20, w:2.44,h:2.50,t:4.9},
+  t163: {name:'16.3 m Long Curtainside Semi-Trailer',  l:16.30,w:2.47,h:2.68,t:21.0},
+  t165: {name:'16.5 m Long Curtainside Semi-Trailer',  l:16.50,w:2.48,h:2.68,t:24.0},
+  t136: {name:'13.6 m Curtainside Semi-Trailer',       l:13.60,w:2.45,h:2.69,t:22.0},
+  t136d:{name:'13.6 m Double-Decker Semi-Trailer',     l:13.60,w:2.45,h:2.68,t:22.0},
+  t134s:{name:'13.4 m Insulated Semi-Trailer (from Suifenhe)',   l:13.40,w:2.40,h:2.50,t:21.0},
+  t135s:{name:'13.5 m Curtainside Semi-Trailer (from Suifenhe)', l:13.50,w:2.45,h:2.60,t:22.0},
+  custom:{name:'Custom vehicle', custom:true}
+};
+/* ручное описание машины: название, тоннаж, длина, ширина, высота */
+const EMPTY_CUSTOM = {name:'',t:'',l:'',w:'',h:''};
+function num1(v){ return v===''||v==null ? '' : (Math.round((+v)*100)/100).toString(); }
+function truckName(t){
+  if(!t||!t.type) return '';
+  if(TYPES[t.type]&&TYPES[t.type].custom) return (t.custom&&String(t.custom.name).trim())||'Custom vehicle';
+  return TYPES[t.type]?TYPES[t.type].name:'—';
+}
+function truckTon(t){
+  if(!t||!t.type) return '';
+  if(TYPES[t.type]&&TYPES[t.type].custom) return (+(t.custom&&t.custom.t)>0)?num1(t.custom.t)+' t':'';
+  return TYPES[t.type].t+' t';
+}
+function truckBrief(t){ const n=truckName(t), ton=truckTon(t); return n+(ton?' · '+ton:''); }
+function truckOption(t){
+  if(TYPES[t.type]&&TYPES[t.type].custom){
+    const c=t.custom||EMPTY_CUSTOM, d=[c.l,c.w,c.h].filter(x=>(+x)>0).map(num1).join(' × ');
+    return 'Custom vehicle'+(c.t?' — '+num1(c.t)+' t':'')+(d?' · '+d+' m':'');
+  }
+  const k=TYPES[t.type];
+  return k.name+' — '+k.t+' t · '+k.l+' × '+k.w+' × '+k.h+' m'+(k.note?' ('+k.note+')':'');
+}
+
+const SVC_RU = [
+  {name:'International Transportation Freight to TSW'},
+  {name:'Delivery to consignee warehouse from TSW'},
+  /* если гарантия включена — сумму не спрашиваем, только тариф когда не включена */
+  {name:'Customs Transit Guarantee fee', rate:{type:'percent', label:'Tariff, % of cargo value', placeholder:'%'}},
+  {name:'Transit declaration'},
+  {name:'Navigation E-Seal'},
+  {name:'Cargo insurance'},
+  {name:'Import Customs Clearance fee'},
+  {name:'Local charges at TSW'},
+  {name:'Handling operations at consignee warehouse'},
+  {name:'Charges related to Customs inspection procedures'}
+];
+
+/* топ-30 городов РФ — подсказки для пункта доставки, ввод свободный */
+const CITIES_RU = [
+  'Moscow','Saint Petersburg','Novosibirsk','Yekaterinburg','Kazan','Nizhny Novgorod',
+  'Chelyabinsk','Samara','Omsk','Rostov-on-Don','Ufa','Krasnoyarsk','Voronezh','Perm',
+  'Volgograd','Krasnodar','Saratov','Tyumen','Tolyatti','Izhevsk','Barnaul','Ulyanovsk',
+  'Irkutsk','Khabarovsk','Yaroslavl','Vladivostok','Makhachkala','Tomsk','Orenburg','Kemerovo'
+];
+
+const GUARANTEE_STATUS = ['Included in the rate','Charged separately','Not applicable'];
+
+/* популярные города оформления — подсказки, ввод свободный; только город, без названий TSW */
+const CUSTOMS_POINTS = [
+  'Moscow',
+  'Chelyabinsk',
+  'Ekaterinburg',
+  'Perm',
+  'Zabaykalsk',
+  'Blagoveshchensk',
+  'Khabarovsk'
+];
+
+const STEPS = [
+  {id:'rate',      label:'Route & rates'},
+  {id:'free',      label:'Free time'},
+  {id:'svc',       label:'Services'},
+  {id:'review',    label:'Review & submit'}
+];
+
+/* ─────────── state ─────────── */
+function defaults(){
+  return {
+    step:0,
+    origin:LEG.gateway, dest:LEG.unloadingPoint, customsClearance:'', customsSame:false, ttMin:'', ttMax:'', valid:'',
+    comment:'',
+    trucks:[{type:'',qty:'',cost:''}],
+    freeChina:'', freeCustoms:'', freeUnloading:'', waitRate:'',
+    svc:SVC_RU.map(s=>({name:s.name,on:null,kind:s.kind||null,numLabel:s.numLabel||null,placeholder:s.placeholder||null,num:'',rate:'',rateLabel:s.rate?s.rate.label:null,rateType:s.rate?s.rate.type:null,ratePlaceholder:s.rate?s.rate.placeholder:null})),
+    submitted:false, version:0, submittedAt:null, history:[], savedAt:null
+  };
+}
+let S=defaults();
+function load(){
+  try{
+    const r=localStorage.getItem(LEG.key);
+    if(!r) return null;
+    const d=Object.assign(defaults(),JSON.parse(r));
+    if(!(d.step>=0) || d.step>STEPS.length-1) d.step = STEPS.length-1;
+
+    /* черновик мог быть сохранён на старой версии услуг — всегда сверяем структуру по именам */
+    if(!Array.isArray(d.svc)) d.svc = [];
+    d.svc = defaults().svc.map(item=>{
+      const prev = d.svc.filter(o=>o && o.name===item.name)[0];
+      if(!prev) return item;
+      return Object.assign({}, item, {
+        on: (prev.on===true||prev.on===false) ? prev.on : null,
+        num: prev.num||'',
+        rate: prev.rate||''
+      });
+    });
+    return d;
+  }catch(e){ return null; }
+}
+function save(){ try{ S.savedAt=new Date().toISOString(); localStorage.setItem(LEG.key,JSON.stringify(S)); }catch(e){} }
+
+/* ─────────── helpers ─────────── */
+const $=id=>document.getElementById(id);
+const $$=sel=>Array.prototype.slice.call(document.querySelectorAll(sel));
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmt=n=>(Math.round((+n||0)*100)/100).toLocaleString('en-US').replace(/,/g,' ');
+const dmy=iso=>{ if(!iso) return ''; const p=String(iso).slice(0,10).split('-'); return p.length<3?String(iso):(+p[2])+' '+MON[+p[1]-1]+' '+p[0]; };
+const todayISO=()=>{ const d=new Date(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return d.getFullYear()+'-'+m+'-'+day; };
+/* город из To без страны: "Malmyzh, RU" → "Malmyzh" */
+const cityOf=s=>String(s||'').split(',')[0].trim();
+const validPast=()=>!!S.valid && String(S.valid).slice(0,10) < todayISO();
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function totalTrucks(){ return S.trucks.reduce((a,t)=>a+ +t.qty,0); }
+function freightTotal(){ return S.trucks.reduce((a,t)=>a + (+t.qty)*(+t.cost||0), 0); }
+function trucksText(){
+  const parts=S.trucks.filter(t=>t.type&&+t.qty>0).map(t=>(+t.qty)+' × '+truckBrief(t));
+  return parts.length ? parts.join(' + ') : '';
+}
+function vehicleTypes(){ return S.trucks.filter(t=>t.type&&+t.qty>0).map(truckName); }
+function svcRow(){ return {
+  inc:S.svc.filter(s=>s.on===true).map(s=>s.name+svcDetail(s)),
+  exc:S.svc.filter(s=>s.on===false).map(s=>s.name+(!s.on && +s.rate>0
+      ? (s.rateType==='percent' ? ' · '+s.rate+'% of cargo value'
+                                : ' · '+fmt(s.rate)+' '+CUR+' per declaration')
+      : ''))
+}; }
+function waitTotal(){ return (+S.waitRate||0) * (totalTrucks()||1); }
+
+/* ─────────── header / stepper ─────────── */
+function renderHeader(){
+  const route = (S.origin&&S.dest) ? S.origin+' → '+S.dest
+              : S.origin ? S.origin+' → …'
+              : 'route not set';
+  $('meta').textContent = route+' · FTL (international part)';
+  const st=$('status');
+  st.textContent = S.submitted ? 'Submitted · v'+S.version : 'Draft';
+  st.className='status'+(S.submitted?' sub':'');
+  $('save').textContent = S.submitted ? '' : (S.savedAt?'draft saved locally':'');
+}
+function renderStepper(){
+  const cur=S.step;
+  $('stepper').innerHTML = STEPS.map((s,i)=>{
+    const cls = i===cur?'active':(i<cur?'done':'');
+    const lock = i>cur?' locked':'';
+    return '<button class="st '+cls+lock+'" data-step="'+i+'" '+(i>cur?'disabled':'')+'>'+
+      '<span class="dot">'+(i<cur?'✓':(i+1))+'</span>'+s.label+'</button>';
+  }).join('');
+  $$('.st').forEach(b=>b.onclick=()=>{ if(b.disabled) return; S.step=+b.dataset.step; save(); render(); });
+}
+
+/* ─────────── steps ─────────── */
+function stepRate(){
+  return '<h2>Route &amp; rates</h2><p class="lead">Route and the rate per truck. Currency is CNY.</p>'+
+  '<div class="grid2">'+
+    '<div class="f"><label class="req">From</label><input id="origin" placeholder="Border crossing"></div>'+
+    '<div class="f"><label class="req">To</label>'+
+      '<input id="dest" list="citiesList" placeholder="Delivery point" autocomplete="off">'+
+      '<datalist id="citiesList">'+CITIES_RU.map(c=>'<option value="'+c+'"></option>').join('')+'</datalist></div>'+
+    '<div class="f full"><label class="req">Customs Clearance</label>'+
+     '<input id="customsClearance" list="customsList" placeholder="e.g. Chelyabinsk" autocomplete="off">'+
+     '<datalist id="customsList">'+CUSTOMS_POINTS.map(p=>'<option value="'+p+'"></option>').join('')+'</datalist>'+
+     '<label class="inline"><input type="checkbox" id="customsSame"> Same as the delivery point</label></div>'+
+    '<div class="f"><label class="req">Transit, days</label><div class="row">'+
+      '<input id="ttMin" type="number" min="0" class="narrow" placeholder="">'+
+      '<span style="flex:0 0 auto;color:#9b9a97;align-self:center">—</span>'+
+      '<input id="ttMax" type="number" min="0" class="narrow" placeholder=""></div></div>'+
+    '<div class="f full"><label class="req">Trucks</label>'+
+      '<div class="thead"><span>Truck type</span><span>Qty</span><span>Rate per truck, CNY</span><span></span></div>'+
+      '<div id="trucks"></div>'+
+      '<div class="row" style="align-items:center;margin-top:2px">'+
+        '<button class="add" id="addTruck" style="flex:0 0 auto">+ add truck</button>'+
+        '<div class="note cap" id="truckSum" style="margin:0"></div>'+
+      '</div>'+
+    '</div>'+
+    '<div class="f"><label>Comment <span class="opt">— optional</span></label>'+
+      '<textarea id="comment" placeholder="anything the reviewer must know"></textarea></div>'+
+    '<div class="f"><label class="req">Rate valid until</label><input id="valid" type="date" min="'+todayISO()+'"></div>'+
+  '</div>';
+}
+
+function stepFree(){
+  return '<h2>Free time &amp; detention</h2>'+
+  '<p class="lead">Three separate free times, then one detention rate per truck per day. Never averaged.</p>'+
+  '<div class="flist">'+
+    '<div class="fline"><div class="f"><label class="req">Free time — in China, days</label>'+
+      '<div class="fhint">trucks stand at the border warehouse before release</div></div>'+
+      '<input id="freeChina" type="number" min="0"></div>'+
+    '<div class="fline"><div class="f"><label class="req">Free time — at customs abroad, days</label>'+
+      '<div class="fhint">clearance at the TSW, per truck</div></div>'+
+      '<input id="freeCustoms" type="number" min="0"></div>'+
+    '<div class="fline"><div class="f"><label class="req">Free time — at unloading, days</label>'+
+      '<div class="fhint">at the consignee, after arrival</div></div>'+
+      '<input id="freeUnloading" type="number" min="0"></div>'+
+    '<div class="fline"><div class="f"><label class="req">Detention charges, CNY per truck per day</label>'+
+      '<div class="fhint" id="waitSum">—</div></div>'+
+      '<input id="waitRate" type="number" min="0"></div>'+
+  '</div>';
+}
+
+function stepSvc(){
+  return '<h2>Services</h2>'+
+  '<p class="lead">What is included in the rate and what is not — every line needs an answer.</p>'+
+    '<div id="svc"></div>';
+}
+
+function stepReview(){
+  return '<h2>Review &amp; submit</h2><p class="lead">This is what the offer will show. Submitting writes these values to the leg.</p>'+
+    '<div id="preview"></div>';
+}
+
+function renderStage(){
+  const id=STEPS[S.step].id;
+  const map={rate:stepRate,free:stepFree,svc:stepSvc,review:stepReview};
+  if(id==='done'){ renderDone(); }
+  else{ document.querySelector('#stage section[data-id="'+id+'"]').innerHTML = map[id](); }
+  $$('#stage section').forEach(s=>s.classList.toggle('hidden', s.dataset.id!==id));
+
+  bindFields();
+  if(id==='rate') renderTrucks();
+  if(id==='free') renderWaitSum();
+  if(id==='svc') renderServices();
+  if(id==='review'){ renderPreview(); }
+  validate();
+}
+
+/* ─────────── widgets ─────────── */
+function bindFields(){
+  const pairs=[['origin','origin'],['dest','dest'],['customsClearance','customsClearance'],['ttMin','ttMin'],['ttMax','ttMax'],
+    ['valid','valid'],['comment','comment'],['freeChina','freeChina'],['freeCustoms','freeCustoms'],
+    ['freeUnloading','freeUnloading'],['waitRate','waitRate']];
+  pairs.forEach(([id,key])=>{
+    const el=$(id); if(!el) return;
+    el.value = S[key]==null?'':S[key];
+    el.oninput = el.onchange = () => { S[key]=el.value; if(key==='dest') syncCustoms(); save(); afterEdit(); };
+  });
+  const same=$('customsSame'), cc=$('customsClearance');
+  if(same && cc){
+    if(S.customsSame && !S.customsClearance) S.customsClearance=cityOf(S.dest);
+    same.checked = !!S.customsSame;
+    const apply=()=>{
+      if(S.customsSame){ cc.value = cityOf(S.dest); cc.disabled = true; }
+      else { cc.disabled = false; }
+    };
+    same.onchange=()=>{
+      S.customsSame=same.checked;
+      if(S.customsSame) S.customsClearance=cityOf(S.dest);
+      save(); apply(); validate();
+    };
+    apply();
+  }
+  if($('addTruck')) $('addTruck').onclick=()=>{ S.trucks.push({type:'',qty:'',cost:''}); save(); renderTrucks(); validate(); };
+}
+function afterEdit(){
+  renderWaitSum(); validate();
+}
+/* если включён чекбокс — таможня равна городу из To */
+function syncCustoms(){
+  if(!S.customsSame) return;
+  S.customsClearance = cityOf(S.dest);
+  const cc=$('customsClearance'); if(cc) cc.value = S.customsClearance;
+}
+function renderTrucks(){
+  const box=$('trucks'); if(!box) return;
+  box.innerHTML = S.trucks.map((t,i)=>{
+    const isCustom = !!(TYPES[t.type]&&TYPES[t.type].custom);
+    const c = t.custom||EMPTY_CUSTOM;
+    return '<div class="trow">'+
+      '<select data-i="'+i+'" class="tsel'+(t.type?'':' missing')+'">'+
+        '<option value="">— select —</option>'+
+        Object.keys(TYPES).map(k=>'<option value="'+k+'"'+(k===t.type?' selected':'')+'>'+(k===t.type?truckOption(t):TYPES[k].custom?'Custom vehicle':TYPES[k].name+' — '+TYPES[k].t+' t · '+TYPES[k].l+' × '+TYPES[k].w+' × '+TYPES[k].h+' m'+(TYPES[k].note?' ('+TYPES[k].note+')':''))+'</option>').join('')+'</select>'+
+      '<input type="number" min="1" value="'+(t.qty||'')+'" data-i="'+i+'" class="tqty" title="How many trucks">'+
+      '<input type="number" min="0" value="'+(t.cost||'')+'" data-i="'+i+'" class="tcost" placeholder="rate">'+
+      '<button class="del" data-i="'+i+'">×</button>'+
+    '</div>'+
+    (isCustom?'<div class="cblock">'+
+      '<div class="crow">'+
+        '<div class="f" style="flex:2 1 220px"><label class="req">Vehicle name</label><input data-ci="'+i+'" data-k="name" value="'+esc(c.name||'')+'" placeholder="e.g. 12 m Flatbed Truck"></div>'+
+        '<div class="f" style="flex:0 0 110px"><label class="req">Payload, t</label><input data-ci="'+i+'" data-k="t" type="number" min="0" step="0.1" value="'+(c.t||'')+'" placeholder="t"></div>'+
+      '</div>'+
+      '<div class="crow">'+
+        '<div class="f" style="flex:0 0 110px"><label>Length, m</label><input data-ci="'+i+'" data-k="l" type="number" min="0" step="0.01" value="'+(c.l||'')+'" placeholder="m"></div>'+
+        '<div class="f" style="flex:0 0 110px"><label>Width, m</label><input data-ci="'+i+'" data-k="w" type="number" min="0" step="0.01" value="'+(c.w||'')+'" placeholder="m"></div>'+
+        '<div class="f" style="flex:0 0 110px"><label>Height, m</label><input data-ci="'+i+'" data-k="h" type="number" min="0" step="0.01" value="'+(c.h||'')+'" placeholder="m"></div>'+
+      '</div></div>':'');
+  }).join('');
+
+  $$('.tsel').forEach(el=>el.onchange=e=>{
+    const i=+e.target.dataset.i, v=e.target.value;
+    S.trucks[i].type=v;
+    if(TYPES[v]&&TYPES[v].custom){ if(!S.trucks[i].custom) S.trucks[i].custom={name:'',t:'',l:'',w:'',h:''}; }
+    else delete S.trucks[i].custom;
+    save(); renderTrucks(); validate();
+  });
+  $$('[data-ci]').forEach(el=>el.oninput=e=>{
+    const i=+e.target.dataset.ci, k=e.target.dataset.k;
+    if(!S.trucks[i].custom) S.trucks[i].custom={name:'',t:'',l:'',w:'',h:''};
+    S.trucks[i].custom[k]=e.target.value; save(); validate();
+  });
+  $$('.tqty').forEach(el=>el.oninput=e=>{ S.trucks[+e.target.dataset.i].qty=e.target.value; save(); updateTruckSum(); validate(); });
+  $$('.tcost').forEach(el=>el.oninput=e=>{ S.trucks[+e.target.dataset.i].cost=e.target.value; save(); updateTruckSum(); validate(); });
+  $$('.del').forEach(el=>el.onclick=e=>{
+    if(S.trucks.length===1){ S.trucks[0]={type:'',qty:'',cost:''}; save(); renderTrucks(); validate(); return; }
+    S.trucks.splice(+e.target.dataset.i,1); save(); renderTrucks(); validate();
+  });
+  updateTruckSum();
+}
+function updateTruckSum(){
+  const box=$('truckSum'); if(!box) return;
+  const mix=trucksText(), total=freightTotal();
+  const money = total>0 ? ' · total for freight <b>'+fmt(total)+' '+CUR+'</b>' : '';
+  box.innerHTML = mix ? (mix+money) : 'Enter the rate per truck';
+}
+function renderWaitSum(){
+  const box=$('waitSum'); if(!box) return;
+  box.textContent = (+S.waitRate>0 && totalTrucks()>0)
+    ? fmt(S.waitRate)+' '+CUR+' per truck per day × '+totalTrucks()+' = '+fmt(waitTotal())+' '+CUR+' per day'
+    : '—';
+}
+function renderDeclSum(){}
+function hintForRate(s){
+  if(s.rateType!=='percent') return '';          /* цена за декларацию — без пересчёта */
+  if(!LEG.cargoValue) return '<span style="color:#b7791f;white-space:normal;display:inline-block;max-width:220px;text-align:right">No cargo value in the request — automatic calculation is not available</span>';
+  if(!(+s.rate>0)) return '';
+  return '= '+fmt(LEG.cargoValue*(+s.rate)/100)+' '+CUR;
+}
+function hintForNum(s){
+  if(!(+s.num>0)) return '';
+  if(s.kind==='money') return fmt(s.num)+' '+CUR;
+  const n=totalTrucks()||1;
+  return n>1 ? '= '+(+s.num*n)+' in total' : '';
+}
+function renderServices(){
+  const box=$('svc'); if(!box) return;
+  box.innerHTML = S.svc.map((s,i)=>{
+    let subline = '';
+
+    /* включено — поле суммы или количества выезжает под строкой */
+    if(s.kind && s.on===true){
+      const desc = s.kind==='money'
+        ? 'Guarantee fee charged by the carrier'
+        : 'How many transit declarations the carrier issues per truck';
+      const hint = hintForNum(s);
+      subline = '<div class="subrow"><div class="subname"><div class="st">'+esc(s.numLabel||'')+'</div>'+
+        '<div class="sd">'+desc+'</div></div>'+
+        '<input class="rateIn'+(+s.num>0?'':' missing')+'" data-n="'+i+'" type="number" min="0" value="'+(s.num||'')+'" placeholder="'+esc(s.placeholder||'')+'">'+
+        '<div class="subhint">'+hint+'</div></div>';
+    }
+
+    /* не включено — тариф */
+    if(s.rateType && s.on===false){
+      const desc = s.rateType==='percent'
+        ? 'Tariff in % of cargo value — client pays it separately'
+        : 'Price the carrier charges for one declaration';
+      const hint = hintForRate(s);
+      subline = '<div class="subrow"><div class="subname"><div class="st">'+esc(s.rateLabel||'')+'</div>'+
+        '<div class="sd">'+desc+'</div></div>'+
+        '<input class="rateIn" data-r="'+i+'" type="number" min="0" '+
+          (s.rateType==='percent'?'step="0.01" ':'step="1" ')+
+          'value="'+(s.rate||'')+'" placeholder="'+esc(s.ratePlaceholder||'')+'">'+
+        '<div class="subhint">'+hint+'</div></div>';
+    }
+
+    return '<div class="svc"><div class="nm">'+esc(s.name)+'</div>'+
+      '<div class="sw'+(s.on===null?' missing':'')+'">'+
+        '<button data-i="'+i+'" data-v="1" class="'+(s.on===true?'on in':'')+'">included</button>'+
+        '<button data-i="'+i+'" data-v="0" class="'+(s.on===false?'on ex':'')+'">not included</button>'+
+      '</div></div>'+subline;
+  }).join('');
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.i;
+    S.svc[i].on = (b.dataset.v==='1');
+    if(S.svc[i].on===false) S.svc[i].num='';
+    if(S.svc[i].on===true) S.svc[i].rate='';
+    save(); renderServices(); validate();
+  });
+  box.querySelectorAll('input[data-n]').forEach(inp=>inp.oninput=()=>{
+    const i=+inp.dataset.n;
+    S.svc[i].num=inp.value; save();
+    const row=inp.closest('.subrow');
+    const h=row?row.querySelector('.subhint'):null;
+    if(h) h.textContent=hintForNum(S.svc[i]);
+    validate();
+  });
+  box.querySelectorAll('input[data-r]').forEach(inp=>inp.oninput=()=>{
+    const i=+inp.dataset.r;
+    S.svc[i].rate=inp.value; save();
+    const row=inp.closest('.subrow');
+    const h=row?row.querySelector('.subhint'):null;
+    if(h) h.textContent=hintForRate(S.svc[i]);
+    validate();
+  });
+}
+function svcDetail(s){
+  if(!s.kind && !s.rateType) return '';
+  if(s.on===true && s.kind && +s.num>0){
+    if(s.kind==='money') return ' — '+fmt(s.num)+' '+CUR;
+    return ' — '+s.num+' per truck · '+(+s.num*(totalTrucks()||1))+' in total';
+  }
+  if(s.on===false && s.rateType && +s.rate>0){
+    if(s.rateType==='percent') return ' — not included, tariff '+s.rate+'%'+(LEG.cargoValue?' = '+fmt(LEG.cargoValue*(+s.rate)/100)+' '+CUR:' (no cargo value in the request — not calculated)');
+    return ' — not included, '+fmt(s.rate)+' '+CUR+' per declaration'+(totalTrucks()>1?' · '+fmt(+s.rate*totalTrucks())+' '+CUR+' total':'');
+  }
+  return '';
+}
+
+/* ─────────── review ─────────── */
+function rows(){
+  const sv=svcRow();
+  const out=[];
+  out.push([null,'FTL · international part']);
+
+  if(S.origin||S.dest) out.push(['Route',[S.origin,S.dest].filter(Boolean).join(' → ')]);
+  if(S.customsClearance) out.push(['Customs Clearance', esc(S.customsClearance)]);
+  const trNow=S.trucks.filter(t=>+t.cost>0);
+  if(trNow.length) out.push(['Truck rate', trNow.map(t=>(+t.qty||1)+' × '+truckBrief(t)+' — '+fmt(t.cost)+' '+CUR).join(' + ')]);
+  if(freightTotal()>0) out.push(['Freight total', fmt(freightTotal())+' '+CUR, true]);
+  if(S.ttMin||S.ttMax) out.push(['Transit time',[S.ttMin,S.ttMax].filter(Boolean).join('–')+' days']);
+  if(S.valid) out.push(['Rate valid until', dmy(S.valid)]);
+  if(S.comment) out.push(['Comment', esc(S.comment)]);
+
+  if(+S.freeChina>0 || +S.freeCustoms>0 || +S.freeUnloading>0 || +S.waitRate>0){
+    out.push([null,'Free time & detention']);
+    if(+S.freeChina>0) out.push(['Free time — in China', S.freeChina+' day'+(+S.freeChina>1?'s':'')]);
+    if(+S.freeCustoms>0) out.push(['Free time — at customs abroad', S.freeCustoms+' day'+(+S.freeCustoms>1?'s':'')]);
+    if(+S.freeUnloading>0) out.push(['Free time — at unloading', S.freeUnloading+' day'+(+S.freeUnloading>1?'s':'')]);
+    if(+S.waitRate>0) out.push(['Detention', fmt(S.waitRate)+' '+CUR+' per truck per day after free time']);
+  }
+
+  if(sv.inc.length || sv.exc.length) out.push(['__svc__', {inc:sv.inc, exc:sv.exc}]);
+  return out;
+}
+/* две колонки: включено слева, не включено справа */
+function svcHTML(o){
+  const col=(title,list,color)=>'<div style="flex:1;min-width:0;border:1px solid #d9d9d7;border-radius:6px;padding:10px 12px">'+
+    '<div style="font:600 10.5px Arial,Helvetica,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:'+color+';margin-bottom:6px">'+title+'</div>'+
+    (list.length?'<ul style="margin:0;padding-left:15px;font:12px Arial,Helvetica,sans-serif;line-height:1.5">'+
+      list.map(s=>'<li style="margin-bottom:2px">'+s+'</li>').join('')+'</ul>':'<div style="font:12px Arial,Helvetica,sans-serif;color:#9b9a97">—</div>')+
+    '</div>';
+  return '<div style="display:flex;gap:10px;align-items:stretch">'+
+    col('Included', o.inc, '#22684a')+col('Not included', o.exc, '#b7791f')+'</div>';
+}
+function tableHTML(){
+  /* Notion при вставке ломает colspan и flex — только 2 ячейки в каждой строке */
+  const cell=(bg,color,weight,size)=>'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;'+
+    'font-family:Arial,Helvetica,sans-serif;font-size:'+size+'px;'+
+    (weight?'font-weight:'+weight+';':'')+(bg?'background-color:'+bg+';':'')+(color?'color:'+color+';':'')+'"';
+  const TD=cell('','','','12.5'), TK=cell('#fafafa','#4b5563','','12.5'), TT=cell('#eef2f8','#1f3864','700','12.5');
+  const TS=cell('#1f3864','#ffffff','700','10.5');
+  const TS2=cell('#1f3864','#ffffff','','10.5');
+  const TT2=cell('#eef2f8','','','12.5');
+  const TITLE='style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;color:#1f3864"';
+  const TITLE2='style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:13px"';
+  const SVC="style=\"border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5\"";
+  const listHTML=(title,list,color)=>'<div style="font-family:Arial,Helvetica,sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:'+color+';margin-bottom:5px">'+title+'</div>'+
+    (list.length?list.map(s=>'<div>•&nbsp;'+s+'</div>').join(''):'<div style="color:#9b9a97">—</div>');
+  const body=rows().map(r=>{
+    if(r[0]==='__title__') return '<tr><td '+TITLE+'>'+r[1]+'</td><td '+TITLE2+'></td></tr>';
+    if(r[0]===null) return '<tr><td '+TS+'>'+r[1]+'</td><td '+TS2+'></td></tr>';
+    if(r[0]==='__svc__') return '<tr><td '+SVC+'>'+listHTML('Included', r[1].inc, '#22684a')+'</td>'+
+      '<td '+SVC+'>'+listHTML('Not included', r[1].exc, '#b7791f')+'</td></tr>';
+    const k=r[2]?TT:TK, v=r[2]?TT2:TD;
+    return '<tr><td '+k+'>'+(r[2]?'<b>'+r[0]+'</b>':r[0])+'</td><td '+v+'>'+(r[2]?'<b>'+r[1]+'</b>':r[1])+'</td></tr>';
+  }).join('');
+  return '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%">'+body+'</table>';
+}
+function textOut(){
+  const L=[];
+  rows().forEach(r=>{
+    if(r[0]==='__title__'){ L.push(r[1]); return; }
+    if(r[0]===null){ L.push('',r[1].toUpperCase()); return; }
+    if(r[0]==='__svc__'){
+      if(r[1].inc.length) L.push('Included: '+r[1].inc.join('; '));
+      if(r[1].exc.length) L.push('Not included: '+r[1].exc.join('; '));
+      return;
+    }
+    L.push(r[0]+': '+String(r[1]).replace(/<br>/g,'; '));
+  });
+  return L.join('\n').trim();
+}
+function renderPreview(){
+  const body=rows().map(r=>{
+    if(r[0]==='__title__') return '<tr><td colspan="2" style="padding:0 0 6px;font-weight:600">'+r[1]+'</td></tr>';
+    if(r[0]===null) return '<tr class="sec"><td colspan="2">'+r[1]+'</td></tr>';
+    if(r[0]==='__svc__') return '<tr><td colspan="2" style="padding:8px">'+
+      '<div class="svc2">'+
+        '<div class="col"><div class="h in">Included'+'</div><ul>'+
+          (r[1].inc.length?r[1].inc.map(s=>'<li>'+s+'</li>').join(''):'<li class="none">—</li>')+'</ul></div>'+
+        '<div class="col"><div class="h ex">Not included'+'</div><ul>'+
+          (r[1].exc.length?r[1].exc.map(s=>'<li>'+s+'</li>').join(''):'<li class="none">—</li>')+'</ul></div>'+
+      '</div></td></tr>';
+    return '<tr'+(r[2]?' class="total"':'')+'><td class="k">'+r[0]+'</td><td>'+r[1]+'</td></tr>';
+  }).join('');
+  $('preview').innerHTML='<table class="doc">'+body+'</table>';
+}
+
+/* ─────────── submit / done ─────────── */
+function submit(){
+  S.version=(+S.version||0)+1;
+  S.submitted=true;
+  S.submittedAt=new Date().toISOString();
+  S.history.push({v:S.version,at:S.submittedAt,cost:freightTotal()});
+  save(); render();
+}
+function renderDone(){
+  const box=document.querySelector('#stage section[data-id="done"]');
+  box.innerHTML =
+    '<div class="done-head"><div class="ico">✓</div><h2>Leg submitted</h2>'+
+    '<p class="lead">Version '+S.version+' · '+dmy(S.submittedAt)+' · '+((S.origin&&S.dest)?(S.origin+' → '+S.dest):'Russia leg')+'</p></div>'+
+    '<table class="doc">'+
+      '<tr><td class="k">Freight total</td><td>'+fmt(freightTotal())+' '+CUR+'</td></tr>'+
+      '<tr><td class="k">Trucks</td><td>'+trucksText()+'</td></tr>'+
+      '<tr><td class="k">Detention after free time</td><td>'+(+S.waitRate>0?fmt(S.waitRate)+' '+CUR+' per truck per day':'—')+'</td></tr>'+
+      '<tr><td class="k">Rate valid until</td><td>'+dmy(S.valid)+'</td></tr>'+
+    '</table>'+
+    '<div class="divider"></div>'+
+    '<div class="revise"><h3>Need to change something?</h3>'+
+    '<p>Reopening makes a new version. The submitted one stays in history.</p>'+
+    '<button class="btn ghost" id="reopenBtn">Reopen for revision</button></div>';
+  $('reopenBtn').onclick=()=>{ S.submitted=false; S.step=0; save(); render(); };
+}
+
+/* ─────────── copy ─────────── */
+function feedback(btn,ok){
+  const old=btn.textContent;
+  btn.textContent=ok?'Copied':'Select and copy';
+  btn.classList.toggle('ok',ok);
+  setTimeout(()=>{ btn.textContent=old; btn.classList.remove('ok'); },1500);
+}
+function copyText(txt,btn){
+  const ta=document.createElement('textarea');
+  ta.value=txt; ta.style.position='fixed'; ta.style.left='-9999px';
+  document.body.appendChild(ta); ta.select();
+  let ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
+  document.body.removeChild(ta);
+  if(!ok&&navigator.clipboard){ try{ navigator.clipboard.writeText(txt); ok=true; }catch(e){} }
+  feedback(btn,ok);
+}
+function copyRich(html,plain,btn){
+  const holder=document.createElement('div');
+  holder.style.cssText='position:fixed;left:-9999px;top:0;width:640px';
+  holder.innerHTML=html; document.body.appendChild(holder);
+  let ok=false;
+  try{
+    const r=document.createRange(); r.selectNodeContents(holder);
+    const sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    ok=document.execCommand('copy'); sel.removeAllRanges();
+  }catch(e){}
+  document.body.removeChild(holder);
+  if(!ok&&navigator.clipboard&&window.ClipboardItem){
+    try{ navigator.clipboard.write([new ClipboardItem({
+      'text/html':new Blob([html],{type:'text/html'}),
+      'text/plain':new Blob([plain],{type:'text/plain'})})]); ok=true; }catch(e){}
+  }
+  feedback(btn,ok);
+}
+
+/* ─────────── validation ─────────── */
+function missing(){
+  const id=STEPS[S.step].id, m=[];
+  if(id==='rate'){
+    if(!String(S.origin).trim()) m.push('from');
+    if(!String(S.dest).trim()) m.push('to');
+    if(!String(S.customsClearance).trim()) m.push('customs clearance point');
+    if(S.ttMin===''||S.ttMax==='') m.push('transit time');
+    else if(+S.ttMin > +S.ttMax) m.push('transit: min days > max days');
+    if(!S.valid) m.push('rate valid until');
+    else if(validPast()) m.push('rate valid until: not earlier than today');
+    if(S.trucks.some(t=>!t.type)) m.push('truck type');
+    if(S.trucks.some(t=>t.type && TYPES[t.type] && TYPES[t.type].custom && !String((t.custom||{}).name||'').trim())) m.push('custom vehicle name');
+    if(S.trucks.some(t=>t.type && TYPES[t.type] && TYPES[t.type].custom && !(+(t.custom||{}).t>0))) m.push('custom vehicle payload');
+    if(S.trucks.some(t=>!(+t.qty>0))) m.push('truck qty');
+    if(!(freightTotal()>0)) m.push('rate per truck');
+  }
+  if(id==='free'){
+    if(S.freeChina==='') m.push('free time China');
+    if(S.freeCustoms==='') m.push('free time customs');
+    if(S.freeUnloading==='') m.push('free time unloading');
+    if(S.waitRate===''||!(+S.waitRate>=0)) m.push('detention rate');
+  }
+  if(id==='svc'){
+    if(S.svc.some(s=>s.on===null)) m.push('every service: included or not');
+    if(S.svc.some(s=>s.on===true && s.kind && !(+s.num>0))) m.push('amount or qty for included services');
+  }
+  return m;
+}
+function markMissing(){
+  $$('.missing').forEach(el=>el.classList.remove('missing'));
+  const id=STEPS[S.step].id;
+  const mark=(el,cond)=>{ if(cond&&el) el.classList.add('missing'); };
+  if(id==='rate'){
+    mark($('origin'), !String(S.origin).trim());
+    mark($('dest'), !String(S.dest).trim());
+    mark($('customsClearance'), !String(S.customsClearance).trim());
+    mark($('ttMin'), S.ttMin==='' || (+S.ttMax!=='' && +S.ttMin > +S.ttMax));
+    mark($('ttMax'), S.ttMax==='' || (+S.ttMin!=='' && +S.ttMin > +S.ttMax));
+    mark($('valid'), !S.valid || validPast());
+    $$('.tsel').forEach((el,i)=>mark(el, !S.trucks[i]||!S.trucks[i].type));
+    $$('[data-ci]').forEach(el=>{
+      const i=+el.dataset.ci, k=el.dataset.k, c=(S.trucks[i]&&S.trucks[i].custom)||{};
+      if(k==='name') mark(el, !String(c.name||'').trim());
+      if(k==='t') mark(el, !(+(c.t)>0));
+    });
+    $$('.tqty').forEach((el,i)=>mark(el, !(+S.trucks[i].qty>0)));
+    $$('.tcost').forEach((el,i)=>mark(el, !(+S.trucks[i].cost>0)));
+  }
+  if(id==='free'){
+    mark($('freeChina'), S.freeChina==='');
+    mark($('freeCustoms'), S.freeCustoms==='');
+    mark($('freeUnloading'), S.freeUnloading==='');
+    mark($('waitRate'), S.waitRate==='');
+  }
+  if(id==='svc'){
+    const box=$('svc');
+    if(box){
+      box.querySelectorAll('.svc .sw').forEach((el,i)=>{ if(S.svc[i]&&S.svc[i].on===null) el.classList.add('missing'); });
+      box.querySelectorAll('input[data-n]').forEach(inp=>{
+        const s=S.svc[+inp.dataset.n];
+        if(s && s.on===true && !(+s.num>0)) inp.classList.add('missing');
+      });
+    }
+  }
+}
+function renderErrors(){
+  $$('.err').forEach(e=>e.remove());
+  const id=STEPS[S.step].id;
+  const add=(anchor,msg)=>{
+    if(!anchor) return;
+    const host = anchor.closest('.f') || anchor.parentElement;
+    const d=document.createElement('div'); d.className='err'; d.textContent=msg; host.appendChild(d);
+  };
+  if(id==='rate'){
+    if(!String(S.origin).trim()) add($('origin'),'Enter the border crossing');
+    if(!String(S.dest).trim()) add($('dest'),'Enter the delivery point');
+    if(!String(S.customsClearance).trim()) add($('customsClearance'),'Enter the customs clearance point or tick "Same as the delivery point"');
+    if(S.ttMin===''||S.ttMax==='') add($('ttMin'),'Enter transit days');
+    else if(+S.ttMin > +S.ttMax) add($('ttMin'),'Min days must not be more than max');
+    if(!S.valid) add($('valid'),'Set the validity date');
+    else if(validPast()) add($('valid'),'Validity cannot be earlier than today');
+    const bad = S.trucks.some(t=>!t.type) ? 'choose truck type'
+              : S.trucks.some(t=>t.type && TYPES[t.type] && TYPES[t.type].custom && !String((t.custom||{}).name||'').trim()) ? 'enter the vehicle name'
+              : S.trucks.some(t=>t.type && TYPES[t.type] && TYPES[t.type].custom && !(+(t.custom||{}).t>0)) ? 'enter the payload, t'
+              : S.trucks.some(t=>!(+t.qty>0)) ? 'enter qty'
+              : !(freightTotal()>0) ? 'enter the rate per truck' : '';
+    if(bad) add($('trucks'),'Trucks: '+bad);
+  }
+  if(id==='free'){
+    if(S.freeChina==='') add($('freeChina'),'Enter free days');
+    if(S.freeCustoms==='') add($('freeCustoms'),'Enter free days');
+    if(S.freeUnloading==='') add($('freeUnloading'),'Enter free days');
+    if(S.waitRate==='') add($('waitRate'),'Enter the detention rate');
+  }
+  if(id==='guarantee'){
+    if(!S.guaranteeStatus) add($('guaranteeStatus'),'Choose guarantee status');
+  }
+  if(id==='svc' && S.svc.some(s=>s.on===null)) add($('svc'),'Mark every service: included or not');
+  if(id==='svc'){
+    const need=S.svc.filter(s=>s.on===true && s.kind && !(+s.num>0));
+    if(need.length) add($('svc'),'Enter the number for: '+need.map(s=>s.name).join(', '));
+  }
+}
+function validate(){
+  const m=missing();
+  $('msg').className='msg'; $('msg').textContent='';
+  markMissing(); renderErrors();
+  const last = S.step===STEPS.length-1;
+  $('back').disabled = S.step===0;
+  $('next').disabled = m.length>0;
+  $('next').textContent = last ? 'Submit leg' : 'Next';
+  $('next').style.display = (S.submitted && last) ? 'none' : '';
+  $('copyText').style.display = last ? '' : 'none';
+  const cc=document.getElementById('copyTableBtn');
+  if(cc) cc.style.display = last ? '' : 'none';
+  return m.length===0;
+}
+
+/* ─────────── render ─────────── */
+function render(){
+  if(!(S.step>=0) || S.step>STEPS.length-1) S.step=STEPS.length-1;
+  renderHeader();
+  if(S.submitted){
+    $('stepper').style.display='none';
+    $$('#stage section').forEach(s=>s.classList.toggle('hidden', s.dataset.id!=='done'));
+    $('next').style.display='none'; $('back').disabled=true;
+    $('copyText').style.display='none';
+    const cc=document.getElementById('copyTableBtn'); if(cc) cc.style.display='none';
+    renderDone(); $('bar').style.display='block';
+    return;
+  }
+  $('stepper').style.display='';
+  renderStepper(); renderStage(); validate();
+  $('bar').style.display='block';
+}
+
+$('back').onclick=()=>{ if(S.submitted) return; if(S.step>0){ S.step--; save(); render(); } };
+$('next').onclick=()=>{
+  if(!validate()) return;
+  if(S.step===STEPS.length-1){ submit(); return; }
+  S.step++; save(); render();
+};
+
+const copyTableBtn=document.createElement('button');
+copyTableBtn.className='btn primary';
+copyTableBtn.id='copyTableBtn';
+copyTableBtn.textContent='Copy as table';
+copyTableBtn.style.display='none';
+$('next').insertAdjacentElement('beforebegin', copyTableBtn);
+copyTableBtn.onclick=()=>copyRich(tableHTML(),textOut(),copyTableBtn);
+$('copyText').onclick=()=>copyText(textOut(),$('copyText'));
+
+try{
+  if(/[?&]fresh=1/.test(location.search)){ try{ localStorage.removeItem(LEG.key); }catch(e){} }
+const l=load(); if(l) S=l;
+  render();
+}catch(err){
+  document.body.insertAdjacentHTML('afterbegin',
+    '<div style="padding:12px;background:#fdf1f1;color:#8a3b3b;font:13px system-ui">Shell error: '+
+    (err&&err.message?err.message:err)+'</div>');
+}
+</script>
+</body>
+</html>

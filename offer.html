@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commercial Offer</title>
+<!--
+  Пульт ревьювера оффера (ADR-036, ADR-038). Оболочка на внешней статике, разговор с Apps Script
+  один: POST, Content-Type text/plain, JSON строкой внутри (ADR-034).
+
+  Адрес:
+    <адрес пульта>?pageId=<id оффера>&token=<токен оффера>&api=<адрес веб-приложения /exec>
+
+  api можно не писать в адресе, а один раз вписать в константу GAS_ENDPOINT ниже.
+  Проверка без сервера — флаг mock:
+    ?mock=1          две ноги в состоянии «In progress», числа как в живом примере (gas-contract §9.12.2)
+    ?mock=submitted  обе ноги Submitted: версия, дата отправки, split «delivery + border», срок годности
+    ?mock=approved   CN-нога Approved, RU-нога Submitted: видно, что нога принята
+    ?mock=empty      ног нет и перехода нет: видно требование выбрать переход, дальше кнопка работает
+    ?mock=borderlocked  CN-нога уже зафиксировала переход: другой переход получает отказ BORDER_LOCKED
+    ?mock=error      канал отвечает ошибкой: как выглядит понятный текст вместо пустого экрана
+-->
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --brand:#1f3864;
+    --brand-soft:#eef2f8;
+    --accent:#b3121c;
+    --ink:#1f2937;
+    --muted:#6b7280;
+    --line:#d9d9d9;
+  }
+  body{margin:0;background:#fff;color:var(--ink);
+    font:14px/1.55 "Segoe UI",Calibri,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .page{max-width:920px;margin:0 auto;padding:20px 16px 100px}
+
+  .ctx{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .ctx h1{font-size:20px;font-weight:700;margin:0 0 4px;letter-spacing:-.01em;color:var(--brand)}
+  .ctx .meta{color:var(--muted);font-size:12.5px}
+  .right{flex:none;text-align:right}
+  .status{display:inline-block;font-size:11.5px;font-weight:500;padding:3px 9px;border-radius:3px;
+    background:#f1f0ee;color:#5f5e5b;white-space:nowrap}
+  .status.ok{background:#e5f2ea;color:#22684a}
+  .status.warn{background:#f7ecdc;color:#8a5a17}
+  .save{font-size:11px;color:#9b9a97;margin-top:5px}
+
+  .body{display:flex;gap:22px;align-items:flex-start}
+  .body > .card{flex:1;min-width:0}
+  .stepper{flex:0 0 166px;display:flex;flex-direction:column;gap:1px;margin:0;position:sticky;top:10px}
+  .st{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#9b9a97;width:100%;text-align:left;
+    padding:6px 8px 6px 6px;border-radius:6px;cursor:pointer;border:0;background:none;font-family:inherit}
+  .st .dot{width:18px;height:18px;border-radius:50%;background:#f1f0ee;color:#9b9a97;flex:none;
+    display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600}
+  .st.active{background:#f1f6fd;color:#2b4f8f}
+  .st.active .dot{background:#2383e2;color:#fff}
+  .st.done{color:#5f5e5b}
+  .st.done .dot{background:#dbeddf;color:#22684a}
+  .st.locked{cursor:default;opacity:.55}
+
+  .card{border:1px solid #e9e9e7;border-radius:6px;padding:20px 22px;min-height:320px}
+  .card h2{font-size:15px;font-weight:700;margin:0 0 4px;color:var(--brand);letter-spacing:.01em}
+  .card .lead{color:var(--muted);font-size:12.5px;margin:0 0 18px}
+  .cardhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .cardhead .act{display:flex;align-items:flex-end;gap:8px;flex:none;padding-top:2px}
+
+  /* переход оффера (ADR-039): один выбор на весь оффер */
+  .bordsel{display:flex;flex-direction:column;gap:3px;min-width:172px}
+  .bordsel label{font-size:11px;font-weight:500;color:#5f5e5b}
+  .bordsel label .req{color:var(--accent)}
+  .bordsel select{font-size:12.5px;padding:6px 8px}
+  .bordsel select:disabled{background:#f7f7f5;color:#37352f;cursor:not-allowed}
+  .bordline{font-size:11.5px;color:#5f5e5b}
+  .bordline b{color:var(--brand)}
+
+  .f{margin-bottom:10px}
+  .f:last-child{margin-bottom:0}
+  .f > label{display:block;font-size:12px;font-weight:500;color:#5f5e5b;margin-bottom:4px}
+  .f > label .opt{font-weight:400;color:#9b9a97}
+  .fhint{font-size:11px;color:#9b9a97;line-height:1.35;margin-top:3px}
+  select,input,textarea{width:100%;padding:6px 8px;border:1px solid rgba(55,53,47,.16);
+    border-radius:4px;background:#fff;font:inherit;font-size:13px;color:#37352f}
+  select:focus,input:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.3);border-color:#2383e2}
+  textarea{resize:vertical;min-height:48px}
+
+  .leg{border:1px solid #e9e9e7;border-radius:6px;margin-bottom:14px;overflow:hidden}
+  .leg.appr{border-color:#cfe6d8}
+  .leg .head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+    padding:13px 16px 11px;border-bottom:1px solid var(--line);background:#f7f9fc}
+  .leg.appr .head{background:#f3faf5}
+  .leg .ttl{font-size:13.5px;font-weight:700;color:var(--brand)}
+  .leg .sub{font-size:11.5px;color:#9b9a97;margin-top:2px}
+  .leg .in{padding:16px}
+  .leg .in > *{margin:0}
+  .leg .in > * + *{margin-top:14px}
+  .legmeta{font-size:11.5px;color:#6b7280;margin-top:6px;font-variant-numeric:tabular-nums}
+  .chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap}
+  .chip.st{background:#f1f0ee;color:#5f5e5b}
+  .chip.app{background:#e5f2ea;color:#22684a}
+  .chip.none{background:#f7ecdc;color:#8a5a17}
+
+  table.doc{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.doc td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
+  table.doc td.k{width:190px;color:#4b5563;background:#fafafa}
+  table.doc td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  table.doc tr.total td{background:var(--brand-soft);font-weight:700;color:var(--brand)}
+  table.doc tr.total td.n{font-size:13.5px}
+  table.doc tr.sec td{background:var(--brand);color:#fff;font-weight:600;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
+
+  .svcgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .svcbox{border:1px solid var(--line);border-radius:5px;padding:12px 14px}
+  .svcbox h4{margin:0 0 6px;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--brand);font-weight:700}
+  .svcbox ul{margin:0;padding-left:16px;font-size:12px;line-height:1.5}
+  .svcbox li{margin-bottom:3px}
+  .svcbox li.none{list-style:none;margin-left:-14px;color:#9b9a97}
+  .svcbox.exc li{color:#8a5a17}
+
+  .flag{font-size:11.5px;line-height:1.4;padding:7px 10px;border-radius:4px;margin-bottom:8px}
+  .flag:last-child{margin-bottom:0}
+  .flag.warn{background:#fdf6ec;color:#8a5a17}
+  .flag.info{background:#f1f6fd;color:#2b4f8f}
+  .flag.bad{background:#fdf1f1;color:#8a3b3b}
+
+  .verdict{padding-top:14px;border-top:1px solid #f0efed}
+  .verdict .seg{display:inline-flex;border:1px solid rgba(55,53,47,.16);border-radius:6px;overflow:hidden;background:#fff}
+  .verdict .seg button{border:0;background:#fff;padding:6px 14px;font:inherit;font-size:12.5px;color:#c0bfbc;cursor:not-allowed}
+  .verdict .seg button + button{border-left:1px solid rgba(55,53,47,.16)}
+
+  .note{background:#f7f7f5;border-radius:4px;padding:8px 11px;font-size:11.5px;color:#5f5e5b;margin-top:10px}
+  .note.cap{background:#f1f6fd;color:#2b4f8f}
+
+  .strip{border-radius:5px;padding:9px 12px;font-size:12px;margin-bottom:14px;line-height:1.45}
+  .strip.ok{background:#e5f2ea;color:#22684a}
+  .strip.warn{background:#f7ecdc;color:#8a5a17}
+  .strip.bad{background:#fdf1f1;color:#8a3b3b}
+  .strip b{font-weight:600}
+
+  .state{border:1px dashed #dedcd8;border-radius:6px;padding:26px 22px;text-align:center}
+  .state.err{border-style:solid;border-color:#e8c9c9;background:#fdf7f7;text-align:left}
+  .state-h{font-size:13.5px;font-weight:700;color:var(--brand);margin-bottom:6px}
+  .state.err .state-h{color:#8a3b3b}
+  .state-p{font-size:12.5px;color:#5f5e5b;line-height:1.5;max-width:560px}
+  .state.err .state-p{max-width:none}
+  .state .btn{margin-top:14px}
+  .state.center{text-align:center}
+  .badge{display:inline-block;font:11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;
+    background:#fff;border:1px solid #e0cccc;color:#8a3b3b;border-radius:4px;padding:2px 7px;margin:2px 0 8px}
+  .spin{width:22px;height:22px;border-radius:50%;border:2px solid #e3e8f0;border-top-color:#2383e2;
+    margin:0 auto 12px;animation:sp .8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  .fline{display:flex;align-items:flex-start;gap:14px;padding:10px 0;border-bottom:1px solid #f4f4f2}
+  .fline:last-child{border-bottom:0}
+  .fline > .f{flex:1;margin-bottom:0}
+  .fline > input,.fline > select{flex:0 0 150px;margin-top:1px}
+  .fline > input{text-align:right}
+
+  .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.95);
+    backdrop-filter:blur(6px);border-top:1px solid #e9e9e7;padding:10px 16px}
+  .bar .in{max-width:920px;margin:0 auto;display:flex;align-items:center;gap:8px}
+  .bar .msg{flex:1;font-size:11.5px;color:#9b9a97}
+  .btn{border:0;border-radius:5px;padding:7px 13px;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+  .btn.primary{background:#2383e2;color:#fff}
+  .btn.primary:disabled{background:#e3e3e1;color:#9b9a97;cursor:not-allowed}
+  .btn.ghost{background:#fff;border:1px solid rgba(55,53,47,.16);color:#37352f}
+  .btn.ghost:disabled{color:#c0bfbc;cursor:not-allowed}
+
+  .hidden{display:none !important}
+
+  .sum{border:1px solid var(--line);border-radius:6px;margin-top:18px;overflow:hidden}
+  .sum .sum-head{background:var(--brand);color:#fff;font-size:10.5px;font-weight:700;
+    letter-spacing:.08em;text-transform:uppercase;padding:8px 14px}
+  .sum table.doc{border:0}
+  .sum table.doc td{border-left:0;border-right:0}
+  .sum table.doc tr:first-child td{border-top:0}
+  .sum .fhint{padding:0 14px 12px}
+
+  .qcap{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:7px}
+  .quote{border:1px solid var(--line);border-radius:6px;padding:16px 18px;background:#fff}
+  .quote .qhead{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid var(--brand);padding-bottom:10px;margin-bottom:12px}
+  .quote .qco{font-size:16px;font-weight:700;color:var(--brand)}
+  .quote .qsub{font-size:12px;color:var(--muted);margin-top:2px}
+  .quote .qright{text-align:right;font-size:11.5px;color:var(--muted);line-height:1.6}
+  .quote .qrow{font-size:12.5px;margin-bottom:6px}
+  .quote .qrow b{color:var(--brand)}
+  .quote .qprice{font-weight:700;color:var(--accent)}
+  .quote .qgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px;border-top:1px solid #f0efed;padding-top:12px}
+  .quote .qcolh{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:700;margin-bottom:2px}
+  .quote .qcolh.in{color:#22684a}
+  .quote .qcolh.ex{color:#b7791f}
+  .quote .qnote{margin-top:12px;font-size:11.5px;color:var(--muted)}
+
+  @media(max-width:760px){
+    .body{display:block}
+    .stepper{flex-direction:row;flex-wrap:wrap;gap:4px;margin:0 0 14px;position:static}
+    .st{width:auto;border-radius:20px;padding:4px 9px 4px 5px}
+    .svcgrid,.quote .qgrid{grid-template-columns:1fr}
+    .cardhead{display:block}
+    .cardhead .act{margin-top:10px}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="ctx">
+    <div>
+      <h1>Commercial Offer</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="right">
+      <div class="status" id="status">—</div>
+      <div class="save" id="save"></div>
+    </div>
+  </div>
+
+  <div id="fatal" class="hidden"></div>
+
+  <div class="body" id="body">
+    <div class="stepper" id="stepper"></div>
+    <div class="card" id="stage">
+      <section data-id="legs"></section>
+      <section data-id="terms" class="hidden"></section>
+      <section data-id="handoff" class="hidden"></section>
+    </div>
+  </div>
+</div>
+
+<div class="bar" id="bar">
+  <div class="in">
+    <button class="btn ghost" id="back">Back</button>
+    <div class="msg" id="msg"></div>
+    <button class="btn ghost" id="copyText" style="display:none">Copy as text</button>
+    <button class="btn primary" id="next">Next</button>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════════
+   0. Настройка канала
+   ══════════════════════════════════════════════════════════════════ */
+/* Адрес веб-приложения Apps Script, оканчивается на /exec.
+   Пока его нет на машине, оставляем пустым и передаём в адресе: &api=<...> */
+const GAS_ENDPOINT = '';
+
+const Q = new URLSearchParams(location.search);
+const CTX = {
+  pageId: (Q.get('pageId') || '').trim(),
+  token:  (Q.get('token') || '').trim(),
+  mock:   (Q.get('mock') || '').trim(),
+  api:    (Q.get('api') || GAS_ENDPOINT || '').trim()
+};
+const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'borderlocked', 'error'];
+const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
+
+/* Пресет «FTL standard» из 20-specs/process.md, шаг 2. Меняется только новым ADR. */
+const PRESET = [
+  { legType: 'CN Leg', mode: ['In China delivery', 'Border service'] },
+  { legType: 'RU Leg', mode: ['Road - FTL'] }
+];
+
+/* Переход (ADR-039) — одна точка выбора на весь оффер.
+   Поле на оффере называется `Gateway / Border`, в контракте — `border` (ADR-039, уточнение 3).
+   Значение — одно название, китайская сторона: пары вида `Alashankou / Dostyk` не используем
+   (решение владельца 10.12.2026). Список повторяет опции поля; менять — одной правкой здесь. */
+const BORDERS = ['Manzhouli', 'Heihe', 'Suifenhe', 'Tongjiang', 'Dongning', 'Horgos',
+  'Alashankou', 'Baktu', 'Jimunai', 'Dulata', 'Eren-hoto'];
+
+const STEPS = [
+  { id: 'legs',    label: 'Legs' },
+  { id: 'terms',   label: 'Terms' },
+  { id: 'handoff', label: 'Hand off' }
+];
+
+/* Подписи полей — имена свойств ноги (20-specs/gas-contract.md §9.12.4) */
+const LBL = {
+  origin: 'Origin', destination: 'Destination', customsPoint: 'Customs Point',
+  estimatedTtLow: 'Estimated TT Low', estimatedTtHigh: 'Estimated TT High',
+  cost: 'Cost', currency: 'Currency', rateValidUntil: 'Rate valid until',
+  selectedAgent: 'Selected agent', fapiaoTransport: 'Fapiao transport', fapiaoClearance: 'Fapiao clearance',
+  vehicleTypes: 'Vehicle types', qty: 'Qty', vehicles: 'Vehicles', serviceTerms: 'Service terms',
+  borderServicePerTruck: 'Border service per truck', borderHandlingPerTruck: 'Border handling per truck',
+  borderOneDeclaration: 'Border one declaration', borderExtraDeclaration: 'Border extra declaration',
+  reloadType: 'Reload type', freeTimeChina: 'Free time China', freeTimeCustoms: 'Free time customs',
+  freeTimeUnloading: 'Free time unloading', waitingRatePerDay: 'Waiting rate per day',
+  waitingCurrency: 'Waiting currency', guaranteeAmount: 'Guarantee amount', guaranteeStatus: 'Guarantee status',
+  comment: 'Comment', ask: 'Ask', replyBy: 'Reply by'
+};
+const FIELDS = Object.keys(LBL);
+const MONEY = ['cost', 'borderServicePerTruck', 'borderHandlingPerTruck', 'borderOneDeclaration',
+  'borderExtraDeclaration', 'waitingRatePerDay', 'guaranteeAmount'];
+
+/* ══════════════════════════════════════════════════════════════════
+   1. Мелкие помощники
+   ══════════════════════════════════════════════════════════════════ */
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $ = id => document.getElementById(id);
+const $$ = sel => Array.from(document.querySelectorAll(sel));
+const isNum = v => v != null && v !== '' && isFinite(+v);
+const fmt = n => isNum(n) ? (Math.round(+n * 100) / 100).toLocaleString('en-US').replace(/,/g, ' ') : '';
+const cur = c => c ? ' ' + esc(c) : '';
+const money = (v, c) => isNum(v) ? fmt(v) + cur(c) : '';
+/* Сравнение перехода: без регистра и лишних пробелов. Значение — одно название,
+   запятых и слэшей в нём больше нет, резать строку не надо */
+const bnorm = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase();
+const dmy = iso => {
+  if (!iso) return '';
+  const p = String(iso).slice(0, 10).split('-');
+  return p.length < 3 ? String(iso) : (+p[2]) + ' ' + MON[+p[1] - 1] + ' ' + p[0];
+};
+const hhmm = iso => {
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso || '');
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+};
+function todayISO() {
+  const d = new Date(), m = String(d.getMonth() + 1).padStart(2, '0'), x = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + m + '-' + x;
+}
+function daysLeft(iso) {
+  if (!iso) return null;
+  const d = new Date(String(iso).slice(0, 10) + 'T00:00:00'),
+        n = new Date(todayISO() + 'T00:00:00');
+  return Math.round((d - n) / 86400000);
+}
+function statusCls(s) {
+  if (!s) return 'status';
+  if (/approved|ready|done|handed|sent/i.test(s)) return 'status ok';
+  if (/waiting|returned|draft|expired|rejected/i.test(s)) return 'status warn';
+  return 'status';
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   2. Состояние экрана
+   ══════════════════════════════════════════════════════════════════ */
+const ST = {
+  step: 0,
+  loading: false,
+  creating: false,
+  error: null,        /* ошибка чтения offer.state */
+  action: null,       /* сообщение об успешном создании ног */
+  actionError: null,  /* ошибка создания ног (ноги на экране остаются) */
+  offer: null,
+  legs: [],
+  readAt: null,
+  comment: '',
+  border: '',        /* переход оффера одной строкой (ADR-039) */
+  borderSource: ''   /* '' — не выбран · 'reviewer' — выбрал здесь · 'offer' — стоит на оффере · 'server' — так сказал отказ BORDER_LOCKED */
+};
+const draftKey = () => 'offer-ctl:' + (CTX.pageId || 'mock');
+function saveDraft() {
+  try { localStorage.setItem(draftKey(), JSON.stringify({ step: ST.step, comment: ST.comment })); } catch (e) {}
+}
+function loadDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey()) || 'null');
+    if (!d) return;
+    if (d.step >= 0 && d.step < STEPS.length) ST.step = d.step;
+    if (typeof d.comment === 'string') ST.comment = d.comment;
+  } catch (e) {}
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   3. Канал: один POST, JSON строкой, Content-Type text/plain (ADR-034)
+   ══════════════════════════════════════════════════════════════════ */
+async function apiCall(action, extra) {
+  if (MOCK_MODE) return mockCall(action, extra);
+
+  const body = Object.assign({ action: action, token: CTX.token, offerPageId: CTX.pageId }, extra || {});
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  let res, txt;
+  try {
+    res = await fetch(CTX.api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    });
+    txt = await res.text();
+  } catch (e) {
+    return {
+      ok: false, code: e && e.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK',
+      message: e && e.name === 'AbortError'
+        ? 'The server did not answer in 25 seconds.'
+        : 'The request did not reach the server.'
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+  try {
+    return JSON.parse(txt);
+  } catch (e) {
+    return { ok: false, code: 'BAD_ANSWER', message: 'The server answered with something that is not JSON (HTTP ' + res.status + ').' };
+  }
+}
+
+/* ── подставной ответ: без сервера, чтобы картинку было видно ── */
+const MOCK = { legs: null, borderWritten: null };
+function mockCall(action, extra) {
+  return new Promise(resolve => setTimeout(() => resolve(mockReply(action, extra)), 320));
+}
+/* Переход оффера в подставных данных: после создания ног он записан на оффер (ADR-039) */
+function mockOfferBorder() {
+  if (MOCK.borderWritten) return MOCK.borderWritten;
+  if (MOCK_MODE === 'empty' || MOCK_MODE === 'borderlocked') return null;
+  return 'Alashankou';
+}
+function mockReply(action, extra) {
+  if (MOCK_MODE === 'error') {
+    return { ok: false, code: 'UNAUTHORIZED', message: 'Неверный или отсутствующий токен оффера.' };
+  }
+  if (action === 'offer.state') {
+    const legs = mockLegs();
+    return {
+      ok: true, action: 'offer.state', apiVersion: '0.2',
+      readAt: new Date().toISOString(),
+      offer: {
+        pageId: 'mock-offer',
+        name: 'ORD-2626 · FTL via Alashankou (TEST)',
+        orderNumber: 'ORD-2626',
+        orderPageId: 'mock-order',
+        status: 'Waiting for Cost Legs',
+        version: 0,
+        border: mockOfferBorder(),
+        validUntil: null
+      },
+      legsCount: legs.length,
+      legs: legs
+    };
+  }
+  if (action === 'offer.legs.create') {
+    const legs = mockLegs();
+    /* в этом режиме переход уже зафиксирован созданной раньше ногой: другой переход — отказ */
+    if (MOCK_MODE === 'borderlocked') {
+      const fixed = legs.map(legBorder).filter(Boolean)[0] || 'Alashankou';
+      if (bnorm(extra.border) !== bnorm(fixed)) {
+        return { ok: false, code: 'BORDER_LOCKED', currentBorder: fixed,
+          message: 'The border crossing is already fixed by the leg created earlier (' + fixed + ').' };
+      }
+    }
+    const created = [];
+    (extra.legs || []).forEach(spec => {
+      if (legs.some(l => l.legType === spec.legType)) return;
+      const leg = {
+        legType: spec.legType, pageId: 'mock-' + spec.legType.toLowerCase().replace(/\W/g, ''),
+        name: spec.legType + ' · ORD-2626', mode: spec.mode.slice(),
+        status: 'Not started', version: 0, submittedAt: null, url: null,
+        fields: Object.assign(emptyFields(), mockRoute(spec.legType, extra.border))
+      };
+      legs.push(leg); created.push(leg);
+    });
+    MOCK.legs = legs;
+    if (extra.border) MOCK.borderWritten = extra.border;
+    return {
+      ok: true, action: 'offer.legs.create', offerPageId: 'mock-offer',
+      offerVersion: extra.offerVersion, repeated: false, createdCount: created.length,
+      legs: legs.map(l => ({
+        legType: l.legType, pageId: l.pageId, created: created.indexOf(l) >= 0,
+        tokenIssued: created.indexOf(l) >= 0, status: l.status, url: null
+      }))
+    };
+  }
+  return { ok: false, code: 'BAD_ACTION', message: 'Неизвестное действие: ' + action };
+}
+function emptyFields() {
+  const f = {};
+  FIELDS.forEach(k => { f[k] = null; });
+  f.vehicleTypes = []; f.includedServices = []; f.excludedServices = [];
+  return f;
+}
+/* GAS пишет переход в ноги: китайской — как точку назначения, российской — как точку отправления */
+function mockRoute(legType, border) {
+  if (!border) return {};
+  if (legType === 'RU Leg') return { origin: border };
+  return { destination: border };
+}
+function mockLegs() {
+  if (MOCK.legs) return MOCK.legs;
+  MOCK.legs = buildMockLegs();
+  return MOCK.legs;
+}
+function buildMockLegs() {
+  if (MOCK_MODE === 'empty') return [];
+  const brd = MOCK.borderWritten || 'Alashankou';
+  const cnCommon = { origin: 'Shangrao', destination: brd, cost: 96000, currency: 'CNY', qty: 2,
+                     vehicleTypes: ['13.7 m'], vehicles: '2×13.7 m' };
+  const ruCommon = { origin: brd, destination: 'Malmyzh', cost: 380000, currency: 'CNY', qty: 2,
+                     vehicleTypes: ['16.5 m'], vehicles: '2×16.5 m' };
+
+  const cn = { legType: 'CN Leg', pageId: 'mock-cn', name: 'ORD-2626 · CN leg',
+    mode: ['In China delivery', 'Border service'], status: 'In progress', version: 0,
+    submittedAt: null, url: null, fields: Object.assign(emptyFields(), cnCommon) };
+  const ru = { legType: 'RU Leg', pageId: 'mock-ru', name: 'ORD-2626 · RU leg',
+    mode: ['Road - FTL'], status: 'In progress', version: 0,
+    submittedAt: null, url: null, fields: Object.assign(emptyFields(), ruCommon) };
+
+  /* CN-нога уже создана и зафиксировала переход, RU-ноги ещё нет — отсюда и отказ BORDER_LOCKED */
+  if (MOCK_MODE === 'borderlocked') return [cn];
+
+  if (MOCK_MODE === 'submitted' || MOCK_MODE === 'approved') {
+    cn.status = MOCK_MODE === 'approved' ? 'Approved' : 'Submitted';
+    cn.version = MOCK_MODE === 'approved' ? 2 : 1;
+    cn.submittedAt = MOCK_MODE === 'approved' ? '2026-12-10T06:20:00.000Z' : '2026-12-09T09:12:00.000Z';
+    cn.fields = Object.assign(cn.fields, {
+      estimatedTtLow: 5, estimatedTtHigh: 7, rateValidUntil: '2026-12-30',
+      selectedAgent: 'Ningbo Trans', fapiaoTransport: '9%', fapiaoClearance: '6%',
+      borderServicePerTruck: 10500, borderHandlingPerTruck: 8000,
+      borderOneDeclaration: 2500, borderExtraDeclaration: 0, reloadType: 'Forklift',
+      includedServices: ['Pickup at shipper’s warehouse and delivery to the border warehouse',
+        'Cargo insurance', 'Loading services at origin', 'Packing, marking & materials'],
+      excludedServices: [],
+      comment: 'Rate holds if the cargo is ready at the warehouse by 12 Dec.'
+    });
+    ru.status = 'Submitted'; ru.version = 1; ru.submittedAt = '2026-12-09T14:03:00.000Z';
+    ru.fields = Object.assign(ru.fields, {
+      customsPoint: 'Chelyabinsk', estimatedTtLow: 10, estimatedTtHigh: 14,
+      rateValidUntil: '2026-12-20', freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
+      waitingRatePerDay: 1500, waitingCurrency: 'CNY',
+      guaranteeStatus: 'Charged on top, 0.1% of cargo value',
+      includedServices: ['International transportation freight to TSW', 'Transit declaration',
+        'Navigation E-Seal', 'Import Customs Clearance fee', 'Local charges at TSW'],
+      excludedServices: ['Customs Transit Guarantee fee 0.1% of cargo value',
+        'Cargo insurance', 'Charges related to Customs inspection procedures'],
+      comment: 'Guarantee is billed on top, 0.1% of cargo value.'
+    });
+  }
+  return [cn, ru];
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   4. Данные оффера: что где лежит
+   ══════════════════════════════════════════════════════════════════ */
+const legByType = t => ST.legs.find(l => l.legType === t) || null;
+const cnLeg = () => legByType('CN Leg');
+const ruLeg = () => legByType('RU Leg');
+const extraLegs = () => ST.legs.filter(l => l.legType !== 'CN Leg' && l.legType !== 'RU Leg');
+const qtyOf = leg => (leg && leg.fields && isNum(leg.fields.qty) && +leg.fields.qty > 0) ? +leg.fields.qty : 0;
+const moneyOf = leg => (leg && leg.fields && isNum(leg.fields.cost)) ? +leg.fields.cost : null;
+const curOf = leg => (leg && leg.fields && leg.fields.currency) || '';
+const borderOf = leg => (leg && leg.fields && isNum(leg.fields.borderServicePerTruck)) ? +leg.fields.borderServicePerTruck : null;
+
+/* ── переход оффера (ADR-039): одно поле, обе ноги смотрят только туда ── */
+const offerBorder = () => {
+  const o = ST.offer || {};
+  return String(o.border || o.borderCrossing || o.border_crossing || '').trim();
+};
+const borderLocked = () => ST.borderSource === 'offer' || ST.borderSource === 'server';
+/* через какую границу посчитана нога: у китайской это Destination, у российской — Origin */
+function legBorder(leg) {
+  const f = (leg && leg.fields) || {};
+  if (leg && leg.legType === 'RU Leg') return String(f.origin || '');
+  if (leg && leg.legType === 'CN Leg') return String(f.destination || '');
+  return String(f.destination || f.origin || '');
+}
+
+/* Сводка стоимости (process.md, шаг 8). Border CN-ноги — ставка за одну РФ-машину × машины из RU-ноги. */
+function costLines() {
+  const out = [], cn = cnLeg(), ru = ruLeg();
+  const cnCost = moneyOf(cn), border = borderOf(cn);
+  if (cnCost != null) {
+    if (border != null && qtyOf(cn) > 0) {
+      out.push({ label: 'CN leg · delivery', amount: cnCost - border * qtyOf(cn), cur: curOf(cn) });
+    } else {
+      out.push({ label: 'CN leg', amount: cnCost, cur: curOf(cn) });
+    }
+  }
+  if (cn && border != null && qtyOf(ru) > 0) {
+    out.push({ label: 'CN leg · border × ' + qtyOf(ru) + ' RU trucks', amount: border * qtyOf(ru), cur: curOf(cn) });
+  }
+  if (moneyOf(ru) != null) out.push({ label: 'RU leg · freight', amount: moneyOf(ru), cur: curOf(ru) });
+  extraLegs().forEach(l => {
+    if (moneyOf(l) != null) out.push({ label: (l.legType || 'Extra leg'), amount: moneyOf(l), cur: curOf(l) });
+  });
+  return out;
+}
+function totalsByCur() {
+  const m = {};
+  costLines().forEach(l => { const k = l.cur || 'no currency'; m[k] = (m[k] || 0) + (+l.amount || 0); });
+  return m;
+}
+function oneCurrency() {
+  const k = Object.keys(totalsByCur());
+  return k.length === 1 ? k[0] : '';
+}
+/* Valid until = минимальная из дат ног (process.md, шаг 8) */
+function legDates() {
+  return ST.legs
+    .map(l => ({ leg: l, date: (l.fields && l.fields.rateValidUntil) || null }))
+    .filter(x => x.date);
+}
+function minValid() {
+  const d = legDates().map(x => String(x.date).slice(0, 10)).sort();
+  return d.length ? d[0] : '';
+}
+function servicesMerged() {
+  const inc = [], exc = [];
+  ST.legs.forEach(l => {
+    const f = l.fields || {};
+    (f.includedServices || []).forEach(s => inc.push(s));
+    (f.excludedServices || []).forEach(s => exc.push(s));
+  });
+  return { inc: inc, exc: exc };
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   5. Действия
+   ══════════════════════════════════════════════════════════════════ */
+async function reload(keepMessage) {
+  ST.loading = true; ST.error = null;
+  if (!keepMessage) { ST.action = null; ST.actionError = null; }
+  render();
+  const r = await apiCall('offer.state', {});
+  ST.loading = false;
+  if (r && r.ok) {
+    ST.offer = r.offer || null;
+    ST.legs = Array.isArray(r.legs) ? r.legs : [];
+    ST.readAt = r.readAt || null;
+    ST.error = null;
+    /* переход пришёл с оффера — он главнее всего, что было на экране */
+    const ob = offerBorder();
+    if (ob) { ST.border = ob; ST.borderSource = ST.borderSource === 'server' ? 'server' : 'offer'; }
+    else if (ST.borderSource === 'offer') { ST.border = ''; ST.borderSource = ''; }
+    /* черновик шага не должен оставлять ревьювера на «Hand off» с пустым оффером */
+    if (!ST.legs.length) ST.step = 0;
+  } else {
+    ST.error = r || { ok: false, code: 'INTERNAL', message: 'No answer from the channel.' };
+  }
+  render();
+}
+
+async function createLegs() {
+  if (ST.creating || !ST.offer) return;
+  /* без выбранного перехода ноги родятся с разными границами — не отправляем */
+  if (!ST.border) {
+    ST.action = null;
+    ST.actionError = { cls: 'warn', code: 'BORDER_REQUIRED', text: 'Choose the border crossing first: without it the two legs can be counted through different borders.' };
+    render();
+    return;
+  }
+  ST.creating = true; ST.action = null; ST.actionError = null;
+  render();
+  const ver = (ST.offer.version && ST.offer.version > 0) ? ST.offer.version : 1;
+  const r = await apiCall('offer.legs.create', { offerVersion: ver, border: ST.border, legs: PRESET });
+  ST.creating = false;
+
+  if (r && r.ok) {
+    let msg;
+    if (r.repeated) {
+      msg = { cls: 'warn', text: 'Nothing was created: this click repeated the previous one (offer version ' +
+        r.offerVersion + '). The legs below already exist.' };
+    } else if (r.createdCount > 0) {
+      msg = { cls: 'ok', text: 'Created ' + r.createdCount + ' leg(s) in offer version ' + r.offerVersion +
+        '. Each new leg got its own shell.' };
+    } else {
+      msg = { cls: 'warn', text: 'Nothing was created: every leg of this standard already exists in the offer. ' +
+        'A leg is never created twice.' };
+    }
+    await reload(true);
+    ST.action = msg;
+    render();
+    return;
+  }
+
+  if (r && r.code === 'VERSION_CONFLICT') {
+    const msg = { cls: 'warn', text: 'The panel sent offer version ' + ver + ', but the offer already created legs in version ' +
+      (r.currentOfferVersion != null ? r.currentOfferVersion : '?') + '. Nothing was created.' };
+    await reload(true);
+    ST.actionError = msg;
+    render();
+    return;
+  }
+  if (r && r.code === 'BORDER_LOCKED') {
+    /* ноги уже созданы и зафиксировали переход: меняем только через Reopen, то есть новыми ногами */
+    const fixed = String((r.currentBorder || r.border || '') || '').trim();
+    if (fixed) ST.border = fixed;
+    ST.borderSource = 'server';
+    await reload(true);
+    ST.actionError = {
+      cls: 'bad', code: 'BORDER_LOCKED',
+      text: 'The border crossing is already fixed by the legs created earlier' + (ST.border ? ' — ' + ST.border : '') +
+        '. The panel cannot change it: a different border needs new legs (Reopen). Nothing was created.'
+    };
+    render();
+    return;
+  }
+  ST.actionError = {
+    cls: 'bad', code: (r && r.code) || 'INTERNAL',
+    text: (r && r.message) || 'The server did not answer.'
+  };
+  render();
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   6. Рисование: шапка, шаги, нижняя полоса
+   ══════════════════════════════════════════════════════════════════ */
+function render() {
+  if (fatalIssues().length) { renderFatal(); return; }
+  $('fatal').classList.add('hidden');
+  $('body').classList.remove('hidden');
+  $('bar').classList.remove('hidden');
+  renderHeader(); renderStepper(); renderStage(); renderBar();
+}
+
+function fatalIssues() {
+  if (MOCK_MODE) return [];
+  const out = [];
+  if (!CTX.pageId) out.push({ field: 'pageId', text: 'Which offer to open. It is the id of the offer page in Notion.' });
+  if (!CTX.token) out.push({ field: 'token', text: 'The offer token. Without it the server refuses to read the offer.' });
+  if (!CTX.api) out.push({ field: 'api', text: 'The address of the Apps Script web app, ending with /exec.' });
+  return out;
+}
+function renderFatal() {
+  const issues = fatalIssues();
+  $('fatal').classList.remove('hidden');
+  $('body').classList.add('hidden');
+  $('bar').classList.add('hidden');
+  $('meta').textContent = 'This address cannot open an offer';
+  $('status').textContent = '—';
+  $('status').className = 'status warn';
+  $('save').textContent = '';
+  $('fatal').innerHTML =
+    '<div class="card">' +
+      '<h2>This address has no offer in it</h2>' +
+      '<p class="lead">The panel reads the offer by the address it was opened with. These parts are missing:</p>' +
+      '<table class="doc"><tr class="sec"><td colspan="2">Missing in the address</td></tr>' +
+        issues.map(i => '<tr><td class="k">' + esc(i.field) + '</td><td>' + esc(i.text) + '</td></tr>').join('') +
+      '</table>' +
+      '<div class="note">How the address looks when it is complete:<br>' +
+        '<code>&lt;panel address&gt;?pageId=&lt;offer page id&gt;&amp;token=&lt;offer token&gt;&amp;api=&lt;web app address /exec&gt;</code>' +
+      '</div>' +
+      '<div class="note cap">Nothing is broken — there is just nothing to open yet. Ask for the address, or open the panel with <code>?mock=1</code> to see the screen on invented data.</div>' +
+    '</div>';
+}
+
+function renderHeader() {
+  const o = ST.offer || {};
+  const parts = [];
+  /* в названии оффера номер заявки уже есть — второй раз не пишем */
+  if (o.orderNumber && !String(o.name || '').startsWith(o.orderNumber)) parts.push(o.orderNumber);
+  if (o.name) parts.push(o.name);
+  if (!parts.length) parts.push(ST.loading ? 'reading the offer…' : 'no offer read yet');
+  $('meta').textContent = parts.join(' · ');
+
+  const st = $('status');
+  if (o.status) { st.textContent = o.status; st.className = statusCls(o.status); }
+  else { st.textContent = '—'; st.className = 'status'; }
+
+  const bits = [];
+  if (MOCK_MODE) bits.push('mock: ' + MOCK_MODE);
+  if (ST.readAt && !ST.loading) bits.push('data as of ' + hhmm(ST.readAt));
+  if (o.version != null && ST.offer) bits.push('offer version ' + o.version);
+  $('save').textContent = ST.loading ? 'reading…' : bits.join(' · ');
+}
+
+function renderStepper() {
+  $('stepper').innerHTML = STEPS.map((s, i) => {
+    const cls = i === ST.step ? 'active' : (i < ST.step ? 'done' : '');
+    const lock = i > ST.step ? ' locked' : '';
+    const dis = i > ST.step ? 'disabled' : '';
+    return '<button class="st ' + cls + lock + '" data-step="' + i + '" ' + dis + '>' +
+      '<span class="dot">' + (i < ST.step ? '✓' : (i + 1)) + '</span>' + s.label + '</button>';
+  }).join('');
+  $$('.st').forEach(b => {
+    b.onclick = () => {
+      if (b.disabled) return;
+      ST.step = +b.dataset.step; saveDraft(); render();
+    };
+  });
+}
+
+function renderBar() {
+  const last = ST.step === STEPS.length - 1;
+  $('back').disabled = ST.step === 0;
+  $('next').textContent = last ? 'Hand off to sales' : 'Next';
+  $('next').disabled = last ? true : (ST.step === 0 && (ST.loading || !!ST.error || !ST.legs.length));
+  $('copyText').style.display = last ? '' : 'none';
+
+  const msg = [];
+  if (ST.step === 0) {
+    if (ST.loading) msg.push('Reading the offer…');
+    else if (ST.error) msg.push('The channel did not give the legs — see the text above.');
+    else if (!ST.border) msg.push('Choose the border crossing first: without it FTL standard stays off.');
+    else if (!ST.legs.length) msg.push('No legs yet: press FTL standard.');
+    else msg.push('Approve and Return are not connected yet — waiting for the next contract version.');
+  }
+  if (ST.step === 1 && !minValid()) msg.push('The legs have no rate valid date: the offer has no validity date.');
+  if (last) msg.push('Hand off is not connected: the contract has no offer.handoff action yet.');
+  $('msg').textContent = msg.join(' ');
+}
+
+/* ── таблица строк ── */
+function rowsToTable(title, rows) {
+  const rs = (rows || []).filter(r => r && r[1] != null && r[1] !== '');
+  if (!rs.length) return '';
+  return '<table class="doc">' +
+    (title ? '<tr class="sec"><td colspan="2">' + esc(title) + '</td></tr>' : '') +
+    rs.map(r => '<tr' + (r[2] ? ' class="total"' : '') + '><td class="k">' + esc(r[0]) + '</td>' +
+      '<td' + (r[2] ? ' class="n"' : '') + '>' + r[1] + '</td></tr>').join('') +
+    '</table>';
+}
+function push(arr, label, html, isTotal) {
+  if (html != null && html !== '') arr.push([label, html, !!isTotal]);
+}
+
+/* ─────────── шаг 1: ноги ─────────── */
+function borderControl() {
+  const locked = borderLocked();
+  const val = ST.border || '';
+  const known = BORDERS.some(b => bnorm(b) === bnorm(val));
+  const opts = (val && !known ? '<option value="' + esc(val) + '" selected>' + esc(val) + '</option>' : '') +
+    BORDERS.map(b => '<option value="' + esc(b) + '"' + (bnorm(b) === bnorm(val) ? ' selected' : '') + '>' + esc(b) + '</option>').join('');
+  const title = locked
+    ? (offerBorder() ? 'Chosen on the offer — the panel only shows it'
+                     : 'Fixed by the legs already created — the panel only shows it')
+    : 'The border crossing this offer is counted through';
+  return '<div class="bordsel">' +
+    '<label for="borderSel">Gateway / Border' + (locked ? '' : ' <span class="req">*</span>') + '</label>' +
+    '<select id="borderSel"' + (locked ? ' disabled' : '') + ' title="' + esc(title) + '">' +
+      (val ? '' : '<option value="">— ' + (locked ? 'not set' : 'choose') + ' —</option>') +
+      opts +
+    '</select></div>';
+}
+
+function stepLegs() {
+  const allExist = PRESET.every(p => ST.legs.some(l => l.legType === p.legType));
+  const createBtn = '<button class="btn primary" id="createBtn"' +
+    (allExist || ST.creating || ST.loading || !!ST.error || !ST.border ? ' disabled' : '') +
+    (!ST.border ? ' title="Choose the border crossing first"' : '') + '>' +
+    (ST.creating ? 'Creating…' : 'FTL standard') + '</button>';
+  const refreshBtn = '<button class="btn ghost" id="refreshBtn"' + (ST.creating ? ' disabled' : '') + '>Refresh</button>';
+
+  const hints = [];
+  if (!ST.loading && !ST.error) {
+    if (!ST.border) {
+      hints.push('Choose the border crossing first. The CN leg ends at the border and the RU leg starts from it: ' +
+        'two different borders give two numbers that do not add up. Until then FTL standard stays off.');
+    } else if (borderLocked()) {
+      hints.push('The border crossing (' + (ST.border || '—') + ') is fixed ' +
+        (offerBorder() ? 'on the offer' : 'by the legs already created') +
+        ' — the panel only shows it. To change it, new legs are needed (Reopen).');
+    }
+    hints.push(allExist
+      ? 'Both legs of the standard are already in the offer — there is nothing to create. A leg is never created twice: a change goes through Reopen (next version).'
+      : 'Creates only the legs that are missing: CN Leg = In China delivery + Border service, RU Leg = Road - FTL.');
+  }
+  const hintHTML = hints.length
+    ? '<div class="fhint" style="margin:-8px 0 14px">' + hints.map(h => '<div>' + esc(h) + '</div>').join('') + '</div>'
+    : '';
+
+  return '<div class="cardhead">' +
+      '<div><h2>Legs</h2>' +
+        '<p class="lead">What the logists wrote in their legs, read-only. Approve and Return come with the next contract version.</p>' +
+      '</div>' +
+      '<div class="act">' + borderControl() + createBtn + refreshBtn + '</div>' +
+    '</div>' +
+    hintHTML +
+    stripHTML() +
+    legsBody();
+}
+function stripHTML() {
+  let out = '';
+  if (ST.action) out += '<div class="strip ' + ST.action.cls + '">' + esc(ST.action.text) + '</div>';
+  if (ST.actionError) {
+    out += '<div class="strip ' + ST.actionError.cls + '"><b>' + esc(ST.actionError.code || 'ERROR') + '</b> · ' +
+      esc(ST.actionError.text) + '</div>';
+  }
+  return out;
+}
+function legsBody() {
+  if (ST.loading) return loadingBlock();
+  if (ST.error) return errorBlock(ST.error);
+  if (!ST.legs.length) return emptyBlock();
+  return ST.legs.map(legCard).join('') + borderMismatchHTML() + costSummary();
+}
+/* расхождение границ — видно до таблицы итогов, потому что оно ломает сам итог */
+function borderMismatchHTML() {
+  const a = cnLeg() ? legBorder(cnLeg()) : '';
+  const b = ruLeg() ? legBorder(ruLeg()) : '';
+  const ob = ST.border;
+  if (a && b && bnorm(a) !== bnorm(b)) {
+    return '<div class="flag bad">CN leg ends at <b>' + esc(a) + '</b>, RU leg starts at <b>' + esc(b) +
+      '</b>: these are two different borders, so the total below is not one route.</div>';
+  }
+  const off = [a, b].filter(v => v && ob && bnorm(v) !== bnorm(ob));
+  if (off.length) {
+    return '<div class="flag warn">A leg was counted through <b>' + esc(off[0]) + '</b>, but the offer border is <b>' +
+      esc(ob) + '</b>. Check which one is right before the handoff.</div>';
+  }
+  return '';
+}
+function loadingBlock() {
+  return '<div class="state"><div class="spin"></div>' +
+    '<div class="state-h">Reading the offer…</div>' +
+    '<div class="state-p state.center">One call <code>offer.state</code> on open: the offer itself and its legs.</div></div>';
+}
+function emptyBlock() {
+  return '<div class="state">' +
+    '<div class="state-h">No legs in this offer yet</div>' +
+    '<div class="state-p">Choose the border crossing, then press <b>FTL standard</b> above. Two legs appear: ' +
+      '<b>CN Leg</b> — <i>In China delivery</i> + <i>Border service</i>, <b>RU Leg</b> — <i>Road - FTL</i>. ' +
+      'The server creates them and puts a shell into each leg.</div></div>';
+}
+function hintFor(code) {
+  switch (code) {
+    case 'UNAUTHORIZED': return 'The token in the address is not the token of this offer. Ask for the panel address again.';
+    case 'NOT_FOUND': return 'The server cannot see this offer: either the pageId is wrong, or the Notion integration has no access to the page.';
+    case 'BAD_REQUEST': return 'The server did not accept the request. The fields it complains about are in the answer.';
+    case 'CONFIG_ERROR': return 'The Apps Script has no settings: the Notion token or the shell address is not filled in.';
+    case 'BORDER_LOCKED': return 'The legs that already exist fixed the border crossing. The panel only shows it; a change needs new legs (Reopen).';
+    case 'NOTION_ERROR': return 'Notion did not answer. Nothing was changed.';
+    case 'INTERNAL': return 'Something unexpected on the server. The request id helps to find it in the logs.';
+    case 'NETWORK': return 'The request did not leave the browser: no network, wrong address, or the address is blocked.';
+    case 'TIMEOUT': return 'The server was silent for 25 seconds. The address may be blocked or the script is not deployed.';
+    case 'BAD_ANSWER': return 'The answer is not JSON: usually this means the address opens a login page or an error page instead of the web app.';
+    default: return 'The panel does not know this code, so it shows only what the server said.';
+  }
+}
+function errorBlock(err) {
+  const extra = [];
+  if (err.fields && err.fields.length) {
+    extra.push(err.fields.map(f => f.name + ': ' + f.problem).join('; '));
+  }
+  if (err.missing && err.missing.length) extra.push('missing settings: ' + err.missing.join(', '));
+  if (err.requestId) extra.push('requestId: ' + err.requestId);
+  return '<div class="state err">' +
+    '<div class="state-h">The channel did not give the offer</div>' +
+    '<div class="badge">' + esc(err.code || 'NO CODE') + '</div>' +
+    '<div class="state-p">' + esc(err.message || 'The server sent no text.') + '</div>' +
+    '<div class="state-p" style="margin-top:8px;color:#6b7280">' + esc(hintFor(err.code)) + '</div>' +
+    (extra.length ? '<div class="state-p" style="margin-top:8px;color:#6b7280">' + esc(extra.join(' · ')) + '</div>' : '') +
+    '<button class="btn ghost" id="retryBtn">Try again</button></div>';
+}
+
+/* ── карточка ноги: только те поля, что есть в Review этой ноги ── */
+function legCard(leg) {
+  const f = leg.fields || {};
+  const appr = leg.status === 'Approved';
+  const chipCls = appr ? 'chip app' : (leg.status ? 'chip st' : 'chip none');
+  const blocks = blocksFor(leg).map(b => rowsToTable(b.title, b.rows)).join('');
+  const svc = svcBox(f);
+  const costLine = moneyOf(leg) != null
+    ? '<table class="doc"><tr class="total"><td>Leg cost</td><td class="n">' + money(moneyOf(leg), curOf(leg)) + '</td></tr></table>'
+    : '<div class="note">This leg has no cost yet: nothing was submitted.</div>';
+  const comment = f.comment ? '<div class="note">Logist comment: ' + esc(f.comment) + '</div>' : '';
+  const flags = flagsFor(leg).concat(borderFlag(leg));
+  const flagsHTML = flags.length ? '<div>' + flags.map(x => '<div class="flag ' + x[0] + '">' + esc(x[1]) + '</div>').join('') + '</div>' : '';
+
+  return '<div class="leg' + (appr ? ' appr' : '') + '">' +
+    '<div class="head">' +
+      '<div><div class="ttl">' + esc(leg.name || leg.legType || 'Leg') + '</div>' +
+        '<div class="sub">' + esc((leg.legType || 'no type') + ((leg.mode && leg.mode.length) ? ' · ' + leg.mode.join(' · ') : '')) + '</div></div>' +
+      '<div style="text-align:right"><div class="' + chipCls + '">' + esc(leg.status || 'status empty') + '</div>' +
+        '<div class="legmeta">' + (appr ? 'accepted' : '') + '</div></div>' +
+    '</div>' +
+    '<div class="in">' +
+      '<div class="legmeta">' +
+        'Version ' + (leg.version == null ? 0 : +leg.version) +
+        ' · Submitted: ' + (leg.submittedAt ? dmy(leg.submittedAt) : 'not submitted') +
+      '</div>' +
+      borderLineHTML(leg) +
+      blocks + svc + costLine + comment + flagsHTML + verdictBlock(leg) +
+    '</div>' +
+  '</div>';
+}
+/* через какую границу посчитана эта нога — чтобы расхождение было видно глазом */
+function borderLineHTML(leg) {
+  const lb = legBorder(leg), ob = ST.border;
+  if (!lb) return '<div class="bordline">Through the border: <span class="chip none">not filled in the leg</span></div>';
+  const diff = ob && bnorm(ob) !== bnorm(lb);
+  return '<div class="bordline">Through the border: <b>' + esc(lb) + '</b>' +
+    (diff ? ' <span style="color:#8a5a17">· the offer says ' + esc(ob) + '</span>' : '') + '</div>';
+}
+function borderFlag(leg) {
+  const lb = legBorder(leg), ob = ST.border;
+  if (!lb || !ob || bnorm(lb) === bnorm(ob)) return [];
+  return [['warn', 'This leg was counted through ' + lb + ', but the offer border is ' + ob +
+    ' — the two legs will not add up into one route.']];
+}
+function verdictBlock(leg) {
+  const note = leg.status === 'Approved'
+    ? 'This leg is already approved: it is accepted, and it is never created again. A change needs Reopen.'
+    : 'Approve and Return to logist are shown, but not connected: the contract has no offer.leg.approve / offer.leg.return yet.';
+  return '<div class="verdict">' +
+    '<div class="seg"><button disabled title="not connected yet">Approve</button>' +
+      '<button disabled title="not connected yet">Return to logist</button></div>' +
+    '<div class="note cap">' + esc(note) + '</div></div>';
+}
+function svcBox(f) {
+  const inc = f.includedServices || [], exc = f.excludedServices || [];
+  if (!inc.length && !exc.length) return '';
+  const ul = list => list.length
+    ? list.map(s => '<li>' + esc(s) + '</li>').join('')
+    : '<li class="none">—</li>';
+  return '<div class="svcgrid">' +
+    '<div class="svcbox"><h4>Included in the rate</h4><ul>' + ul(inc) + '</ul></div>' +
+    '<div class="svcbox exc"><h4>Not included</h4><ul>' + ul(exc) + '</ul></div>' +
+  '</div>';
+}
+function routeTxt(f) {
+  if (f.origin && f.destination) return esc(f.origin) + ' → ' + esc(f.destination);
+  return f.origin ? esc(f.origin) : (f.destination ? esc(f.destination) : '');
+}
+function ttTxt(f) {
+  if (isNum(f.estimatedTtLow) && isNum(f.estimatedTtHigh)) return fmt(f.estimatedTtLow) + '–' + fmt(f.estimatedTtHigh) + ' days';
+  if (isNum(f.estimatedTtLow)) return 'from ' + fmt(f.estimatedTtLow) + ' days';
+  if (isNum(f.estimatedTtHigh)) return 'up to ' + fmt(f.estimatedTtHigh) + ' days';
+  return '';
+}
+function trucksTxt(f) {
+  const out = [];
+  if (f.vehicles) out.push(esc(f.vehicles));
+  else if (f.vehicleTypes && f.vehicleTypes.length) out.push(esc(f.vehicleTypes.join(' · ')));
+  if (isNum(f.qty)) out.push('Qty ' + fmt(f.qty));
+  if (moneyOf({ fields: f }) != null && qtyOf({ fields: f })) {
+    out.push('rate per truck ' + money(+f.cost / +f.qty, f.currency));
+  }
+  return out.join(' · ');
+}
+
+/* Состав блоков — из Review соответствующей ноги (ADR-032). Поля между ногами не переносим. */
+function blocksFor(leg) {
+  const f = leg.fields || {};
+  const c = f.currency;
+  if (leg.legType === 'CN Leg') {
+    const delivery = [], border = [];
+    push(delivery, 'Route', routeTxt(f));
+    push(delivery, 'Transport', (leg.mode || []).join(' · '));
+    push(delivery, 'Transit', ttTxt(f));
+    push(delivery, 'Agent', esc(f.selectedAgent));
+    push(delivery, 'Fapiao transport', esc(f.fapiaoTransport));
+    push(delivery, 'Rate valid until', f.rateValidUntil ? dmy(f.rateValidUntil) : '');
+    push(delivery, 'Trucks', trucksTxt(f));
+    if (moneyOf(leg) != null && borderOf(leg) != null && qtyOf(leg)) {
+      push(delivery, 'Delivery total', money(moneyOf(leg) - borderOf(leg) * qtyOf(leg), c), true);
+    }
+    push(border, 'Border service per truck', money(f.borderServicePerTruck, c), true);
+    push(border, 'Border handling per truck', money(f.borderHandlingPerTruck, c));
+    push(border, 'Export Declaration', money(f.borderOneDeclaration, c));
+    push(border, 'Extra export declaration', money(f.borderExtraDeclaration, c));
+    push(border, 'Fapiao clearance', esc(f.fapiaoClearance));
+    push(border, 'Reload type', esc(f.reloadType));
+    if (borderOf(leg) != null && qtyOf(ruLeg())) {
+      push(border, 'Border service × ' + qtyOf(ruLeg()) + ' RU trucks',
+        money(borderOf(leg), c) + ' × ' + qtyOf(ruLeg()) + ' = <b>' + money(borderOf(leg) * qtyOf(ruLeg()), c) + '</b>', true);
+    }
+    return [{ title: 'Delivery', rows: delivery }, { title: 'Border service', rows: border }];
+  }
+  if (leg.legType === 'RU Leg') {
+    const rows = [];
+    push(rows, 'Route', routeTxt(f));
+    push(rows, 'Customs Clearance', esc(f.customsPoint));
+    push(rows, 'Transit', ttTxt(f));
+    push(rows, 'Rate valid until', f.rateValidUntil ? dmy(f.rateValidUntil) : '');
+    push(rows, 'Trucks', trucksTxt(f));
+    const ft = [];
+    if (isNum(f.freeTimeChina)) ft.push('in China ' + fmt(f.freeTimeChina) + ' d');
+    if (isNum(f.freeTimeCustoms)) ft.push('at customs ' + fmt(f.freeTimeCustoms) + ' d');
+    if (isNum(f.freeTimeUnloading)) ft.push('at unloading ' + fmt(f.freeTimeUnloading) + ' d');
+    push(rows, 'Free time', ft.length ? ft.join(' · ') : '');
+    if (isNum(f.waitingRatePerDay)) {
+      push(rows, 'Detention', money(f.waitingRatePerDay, f.waitingCurrency || c) + ' per truck per day after free time');
+    }
+    if (f.guaranteeStatus || isNum(f.guaranteeAmount)) {
+      push(rows, 'Guarantee', esc([f.guaranteeStatus, money(f.guaranteeAmount, c)].filter(Boolean).join(' · ')));
+    }
+    push(rows, 'Freight total', money(f.cost, c), true);
+    return [{ title: 'FTL · international part', rows: rows }];
+  }
+  /* Extra Leg: показываем всё, что реально записано, без придуманных блоков */
+  const rows = [];
+  push(rows, 'Transport', (leg.mode || []).join(' · '));
+  FIELDS.forEach(k => {
+    if (k === 'includedServices' || k === 'excludedServices' || k === 'comment' || k === 'ask') return;
+    const v = f[k];
+    let html = '';
+    if (MONEY.indexOf(k) >= 0) html = money(v, k === 'waitingRatePerDay' ? (f.waitingCurrency || c) : c);
+    else if (k === 'rateValidUntil' || k === 'replyBy') html = v ? dmy(v) : '';
+    else if (k === 'vehicleTypes') html = (v && v.length) ? esc(v.join(' · ')) : '';
+    else if (k === 'origin' || k === 'destination') return; /* они уже в Route */
+    else html = v == null ? '' : esc(v);
+    push(rows, LBL[k], html, k === 'cost');
+  });
+  return [{ title: 'Extra leg', rows: rows }];
+}
+
+function flagsFor(leg) {
+  const f = leg.fields || {};
+  const out = [];
+  if (leg.status === 'Approved') return [];
+  if (leg.status === 'Not started') {
+    out.push(['info', 'Nothing submitted yet: the leg is empty.']);
+    return out;
+  }
+  if (leg.status === 'In progress') {
+    out.push(['info', 'The logist is still working: the cost here is what is in the card now, not a submitted version.']);
+  }
+  if (!f.rateValidUntil) {
+    out.push(['warn', 'No rate valid date in this leg — the offer cannot get a validity date from it.']);
+  } else {
+    const d = daysLeft(f.rateValidUntil);
+    if (d != null && d < 0) out.push(['bad', 'Rate validity ended ' + (-d) + ' day(s) ago.']);
+    else if (d != null && d < 14) out.push(['warn', 'Rate validity ends in ' + d + ' day(s) — ask the logist to confirm it still holds.']);
+  }
+  if ((f.excludedServices || []).some(s => /guarantee/i.test(s)) || /guarantee/i.test(f.guaranteeStatus || '')) {
+    out.push(['info', 'Guarantee is not in the cost: it is charged on top as a share of the cargo value.']);
+  }
+  if (isNum(f.waitingRatePerDay)) {
+    out.push(['info', 'Detention after free time is a risk, not part of the cost: it is paid only if it happens.']);
+  }
+  if (!f.comment) out.push(['warn', 'Leg has no comment from the logist.']);
+  return out;
+}
+
+/* ── сводка стоимости оффера ── */
+function costSummary() {
+  const lines = costLines();
+  const totals = totalsByCur();
+  const curKeys = Object.keys(totals);
+  const single = curKeys.length === 1 ? curKeys[0] : '';
+  const rows = lines.map(l => '<tr><td class="k">' + esc(l.label) + '</td><td class="n">' + money(l.amount, l.cur) + '</td></tr>').join('');
+
+  let totalRows = '';
+  if (single) {
+    totalRows += '<tr class="total"><td>Total cost</td><td class="n">' + money(totals[single], single) + '</td></tr>';
+    if (qtyOf(ruLeg())) {
+      totalRows += '<tr><td class="k">Cost per truck the client buys</td><td class="n">' +
+        money(totals[single] / qtyOf(ruLeg()), single) +
+        ' <span style="color:#9b9a97">· ' + qtyOf(ruLeg()) + ' trucks</span></td></tr>';
+    }
+  } else if (curKeys.length > 1) {
+    totalRows += curKeys.map(k => '<tr class="total"><td>Total in ' + esc(k) + '</td><td class="n">' + money(totals[k], '') + '</td></tr>').join('');
+  }
+
+  if (!rows && !totalRows) {
+    return '<div class="sum"><div class="sum-head">Offer cost</div>' +
+      '<div class="fhint" style="padding:12px 14px">No cost in the legs yet: the logists have not sent their numbers.</div></div>';
+  }
+
+  const mv = minValid();
+  return '<div class="sum">' +
+    '<div class="sum-head">Offer cost</div>' +
+    '<table class="doc">' + rows + totalRows +
+      (mv ? '<tr><td class="k">Valid until (earliest leg)</td><td>' + dmy(mv) + '</td></tr>' : '') +
+    '</table>' +
+    '<div class="fhint" style="margin-top:8px">Border of the CN leg is a per-truck rate × trucks on the RU leg. ' +
+      (curKeys.length > 1 ? 'The legs are in different currencies and the panel does not convert them. ' : '') +
+      'Profit and the client price are set by sales, not here.</div>' +
+  '</div>';
+}
+
+/* ─────────── шаг 2: условия ─────────── */
+function stepTerms() {
+  const mv = minValid();
+  const perLeg = ST.legs.map(l => {
+    const d = l.fields && l.fields.rateValidUntil;
+    return esc(l.legType || 'Leg') + ' ' + (d ? dmy(d) : '— no date');
+  }).join(' · ');
+
+  return '<h2>Terms</h2><p class="lead">What the client sees next to the price.</p>' +
+    '<div class="fline"><div class="f"><label>Rate valid until</label>' +
+      '<div class="fhint">The earliest of the dates in the legs: a client must not get a date one leg cannot hold.</div></div>' +
+      '<input value="' + esc(mv ? dmy(mv) : '—') + '" disabled></div>' +
+    '<div class="f" style="margin-top:12px"><label>Comment for sales <span class="opt">— optional</span></label>' +
+      '<textarea id="comment" placeholder="anything sales must know before sending">' + esc(ST.comment) + '</textarea>' +
+      '<div class="fhint">Stays in this browser for now: the panel has no action that writes a comment to the offer.</div></div>' +
+    '<div class="note">Dates in the legs: ' + (perLeg || '—') + '. The earliest one goes to the client.</div>' +
+    '<div class="note cap">Payment terms and profit are sales decisions. They are set on the offer card after the handoff.</div>';
+}
+
+/* ─────────── шаг 3: передача ─────────── */
+function stepHandoff() {
+  const cn = cnLeg(), ru = ruLeg();
+  const totals = totalsByCur(), curKeys = Object.keys(totals);
+  const single = curKeys.length === 1 ? curKeys[0] : '';
+
+  const rows = costLines().map(l => '<tr><td class="k">' + esc(l.label) + '</td><td class="n">' + money(l.amount, l.cur) + '</td></tr>').join('') +
+    (single ? '<tr class="total"><td>Total cost</td><td class="n">' + money(totals[single], single) + '</td></tr>' : '') +
+    '<tr><td class="k">Valid until</td><td>' + (minValid() ? dmy(minValid()) : '<span style="color:#9b9a97">no date in the legs</span>') + '</td></tr>' +
+    '<tr><td class="k">Gateway / Border</td><td>' + (ST.border ? esc(ST.border) : '<span style="color:#9b9a97">not chosen</span>') +
+      (ST.border && [legBorder(cn), legBorder(ru)].some(v => v && bnorm(v) !== bnorm(ST.border))
+        ? ' <span style="color:#8a5a17">— a leg was counted through another border</span>' : '') + '</td></tr>' +
+    (cn && (cn.fields.fapiaoTransport || cn.fields.fapiaoClearance)
+      ? '<tr><td class="k">Fapiao · CN leg</td><td>transport ' + esc(cn.fields.fapiaoTransport || '—') +
+        ' · clearance ' + esc(cn.fields.fapiaoClearance || '—') +
+        ' <span style="color:#9b9a97">— for sales, not for the client</span></td></tr>' : '') +
+    (ru && isNum(ru.fields.waitingRatePerDay)
+      ? '<tr><td class="k">Detention · RU leg</td><td>' + money(ru.fields.waitingRatePerDay, ru.fields.waitingCurrency || curOf(ru)) +
+        ' per truck per day after free time <span style="color:#9b9a97">— risk, not in cost</span></td></tr>' : '') +
+    '<tr><td class="k">Profit</td><td style="color:#9b9a97">set by sales · Profit</td></tr>' +
+    '<tr><td class="k">Client price</td><td style="color:#9b9a97">formula · Cost + Profit</td></tr>';
+
+  return '<h2>Hand off</h2>' +
+    '<p class="lead">The summary sales will see. Hand off itself is not connected yet.</p>' +
+    '<table class="doc"><tr class="sec"><td colspan="2">What sales gets</td></tr>' + rows + '</table>' +
+    '<div class="note cap">Hand off sets <b>Handoff Status = Handed off</b> and fixes the offer version. ' +
+      'That action is not in the contract yet, so the button is off. Any change on a leg needs a new handoff.</div>' +
+    '<div style="margin-top:18px"><div class="qcap">What the client will see</div>' + quoteHTML() + '</div>';
+}
+function quoteHTML() {
+  const o = ST.offer || {};
+  const svc = servicesMerged();
+  const li = list => list.length
+    ? '<ul style="margin:6px 0 0;padding-left:16px;font-size:12px;line-height:1.45">' + list.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>'
+    : '<div style="font-size:12px;color:#9b9a97">—</div>';
+  const tt = ST.legs.map(l => ttTxt(l.fields || {})).filter(Boolean).join(' / ');
+  const route = (cnLeg() && cnLeg().fields.origin && ruLeg() && ruLeg().fields.destination)
+    ? cnLeg().fields.origin + ' → ' + ruLeg().fields.destination : '';
+  const totals = totalsByCur(), curKeys = Object.keys(totals);
+  const costTxt = curKeys.length === 1 ? money(totals[curKeys[0]], curKeys[0])
+    : curKeys.map(k => money(totals[k], k)).join(' + ');
+
+  return '<div class="quote">' +
+    '<div class="qhead">' +
+      '<div><div class="qco">' + esc(o.orderNumber || o.name || '—') + '</div>' +
+        '<div class="qsub">' + esc(o.name || '') + '</div></div>' +
+      '<div class="qright"><div>Date: ' + dmy(todayISO()) + '</div>' +
+        '<div>Valid till: ' + (minValid() ? dmy(minValid()) : '—') + '</div></div>' +
+    '</div>' +
+    '<div class="qrow"><b>Option:</b> FTL' + (qtyOf(ruLeg()) ? ' · ' + qtyOf(ruLeg()) + ' trucks' : '') + '</div>' +
+    (route ? '<div class="qrow"><b>Route:</b> ' + esc(route) + '</div>' : '') +
+    (tt ? '<div class="qrow"><b>Transit:</b> ' + esc(tt) + '</div>' : '') +
+    '<div class="qrow"><b>Price:</b> <span class="qprice">set by sales</span> ' +
+      '<span style="color:#6b7280;font-size:12px">cost ' + (costTxt || '—') + '</span></div>' +
+    '<div class="qgrid">' +
+      '<div><div class="qcolh in">Included</div>' + li(svc.inc) + '</div>' +
+      '<div><div class="qcolh ex">Not included</div>' + li(svc.exc) + '</div>' +
+    '</div>' +
+    '<div class="qnote">Payment terms — sales.</div>' +
+  '</div>';
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   7. Сборка экрана
+   ══════════════════════════════════════════════════════════════════ */
+const STAGE = { legs: stepLegs, terms: stepTerms, handoff: stepHandoff };
+function renderStage() {
+  const id = STEPS[ST.step].id;
+  $$('#stage section').forEach(sec => {
+    sec.innerHTML = STAGE[sec.dataset.id]();
+    sec.classList.toggle('hidden', sec.dataset.id !== id);
+  });
+  const c = $('createBtn'); if (c) c.onclick = createLegs;
+  const bs = $('borderSel');
+  if (bs && !bs.disabled) bs.onchange = () => {
+    ST.border = bs.value;
+    ST.borderSource = bs.value ? 'reviewer' : '';
+    render();
+  };
+  const r = $('refreshBtn'); if (r) r.onclick = reload;
+  const t = $('retryBtn'); if (t) t.onclick = reload;
+  const cm = $('comment');
+  if (cm) cm.oninput = () => { ST.comment = cm.value; saveDraft(); };
+}
+
+$('next').onclick = () => {
+  if ($('next').disabled) return;
+  ST.step++; saveDraft(); render(); window.scrollTo(0, 0);
+};
+$('back').onclick = () => {
+  if (ST.step > 0) { ST.step--; saveDraft(); render(); window.scrollTo(0, 0); }
+};
+$('copyText').onclick = () => {
+  const totals = totalsByCur(), curKeys = Object.keys(totals);
+  const txt = [
+    (ST.offer && (ST.offer.orderNumber || ST.offer.name)) || '',
+    'Valid until: ' + (minValid() ? dmy(minValid()) : '—'),
+    'Total cost: ' + (curKeys.length === 1 ? money(totals[curKeys[0]], curKeys[0]) : curKeys.map(k => money(totals[k], k)).join(' + ')),
+    'Profit / client price: set by sales',
+    '',
+    costLines().map(l => l.label + ': ' + money(l.amount, l.cur)).join('\n')
+  ].join('\n');
+  const btn = $('copyText'), old = btn.textContent;
+  const done = () => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = old; }, 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done));
+  else fallbackCopy(txt, done);
+};
+function fallbackCopy(txt, cb) {
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  ta.remove(); cb();
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   8. Старт: один вызов offer.state, один раз
+   ══════════════════════════════════════════════════════════════════ */
+loadDraft();
+render();
+if (!fatalIssues().length) reload();
+</script>
+</body>
+</html>
