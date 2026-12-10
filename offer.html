@@ -9,9 +9,13 @@
   один: POST, Content-Type text/plain, JSON строкой внутри (ADR-034).
 
   Адрес:
-    <адрес пульта>?pageId=<id оффера>&token=<токен оффера>&api=<адрес веб-приложения /exec>
+    <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
 
-  api можно не писать в адресе, а один раз вписать в константу GAS_ENDPOINT ниже.
+  Адрес сервера (веб-приложение Apps Script) вшит в файл — константа GAS_ENDPOINT ниже (ADR-042,
+  уточнение 10.12.2026). Он один на всё приложение и не меняется, а pageId и токен у каждого оффера
+  свои — поэтому в адресе только они.
+  Подменить сервер можно так же, как раньше: &api=<адрес /exec> в адресе. Что написано в адресе,
+  то важнее константы.
   Проверка без сервера — флаг mock:
     ?mock=1          две ноги в состоянии «In progress», числа как в живом примере (gas-contract §9.12.2)
     ?mock=submitted  обе ноги Submitted: версия, дата отправки, split «delivery + border», срок годности
@@ -240,15 +244,18 @@
    0. Настройка канала
    ══════════════════════════════════════════════════════════════════ */
 /* Адрес веб-приложения Apps Script, оканчивается на /exec.
-   Пока его нет на машине, оставляем пустым и передаём в адресе: &api=<...> */
-const GAS_ENDPOINT = '';
+   Один на всё приложение: вшит здесь, в адресе пульта его нет (ADR-042, уточнение 10.12.2026).
+   Для проверки на другом сервере адрес можно подменить в адресе пульта: &api=<...> */
+const GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3SKOxIIyuHw9BgxGWlFXlu4Dgp1fdAI7KSG5wyUsmdIeEF30SE5y9mK13GTrXGAWTcQ/exec';
 
 const Q = new URLSearchParams(location.search);
+/* Адрес сервера: если в адресе пульта есть api — берём его, если нет или он пустой — берём константу. */
+const apiFromUrl = (Q.get('api') || '').trim();
 const CTX = {
   pageId: (Q.get('pageId') || '').trim(),
   token:  (Q.get('token') || '').trim(),
   mock:   (Q.get('mock') || '').trim(),
-  api:    (Q.get('api') || GAS_ENDPOINT || '').trim()
+  api:    apiFromUrl || GAS_ENDPOINT
 };
 const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'borderlocked', 'error'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
@@ -708,7 +715,7 @@ function fatalIssues() {
   const out = [];
   if (!CTX.pageId) out.push({ field: 'pageId', text: 'Which offer to open. It is the id of the offer page in Notion.' });
   if (!CTX.token) out.push({ field: 'token', text: 'The offer token. Without it the server refuses to read the offer.' });
-  if (!CTX.api) out.push({ field: 'api', text: 'The address of the Apps Script web app, ending with /exec.' });
+  /* Адреса сервера здесь нет: он вшит в файл и всегда есть. Не хватать может только pageId и токен. */
   return out;
 }
 function renderFatal() {
@@ -728,7 +735,7 @@ function renderFatal() {
         issues.map(i => '<tr><td class="k">' + esc(i.field) + '</td><td>' + esc(i.text) + '</td></tr>').join('') +
       '</table>' +
       '<div class="note">How the address looks when it is complete:<br>' +
-        '<code>&lt;panel address&gt;?pageId=&lt;offer page id&gt;&amp;token=&lt;offer token&gt;&amp;api=&lt;web app address /exec&gt;</code>' +
+        '<code>&lt;panel address&gt;?pageId=&lt;offer page id&gt;&amp;token=&lt;offer token&gt;</code>' +
       '</div>' +
       '<div class="note cap">Nothing is broken — there is just nothing to open yet. Ask for the address, or open the panel with <code>?mock=1</code> to see the screen on invented data.</div>' +
     '</div>';
