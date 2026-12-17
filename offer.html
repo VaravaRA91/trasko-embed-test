@@ -917,7 +917,7 @@ function legsBody() {
   if (ST.loading) return loadingBlock();
   if (ST.error) return errorBlock(ST.error);
   if (!ST.legs.length) return emptyBlock();
-  return ST.legs.map(legCard).join('') + borderMismatchHTML() + costSummary();
+  return costSummary() + borderMismatchHTML() + ST.legs.map(legCard).join('');
 }
 /* расхождение границ — видно до таблицы итогов, потому что оно ломает сам итог */
 function borderMismatchHTML() {
@@ -990,8 +990,6 @@ function legCard(leg) {
     ? '<table class="doc"><tr class="total"><td>Leg cost</td><td class="n">' + money(moneyOf(leg), curOf(leg)) + '</td></tr></table>'
     : '<div class="note">This leg has no cost yet: nothing was submitted.</div>';
   const comment = f.comment ? '<div class="note">Logist comment: ' + esc(f.comment) + '</div>' : '';
-  const flags = flagsFor(leg).concat(borderFlag(leg));
-  const flagsHTML = flags.length ? '<div>' + flags.map(x => '<div class="flag ' + x[0] + '">' + esc(x[1]) + '</div>').join('') + '</div>' : '';
 
   return '<div class="leg' + (appr ? ' appr' : '') + '">' +
     '<div class="head">' +
@@ -1006,7 +1004,7 @@ function legCard(leg) {
         ' · Submitted: ' + (leg.submittedAt ? dmy(leg.submittedAt) : 'not submitted') +
       '</div>' +
       borderLineHTML(leg) +
-      blocks + svc + costLine + comment + flagsHTML + verdictBlock(leg) +
+      blocks + svc + costLine + comment + verdictBlock(leg) +
     '</div>' +
   '</div>';
 }
@@ -1017,12 +1015,6 @@ function borderLineHTML(leg) {
   const diff = ob && bnorm(ob) !== bnorm(lb);
   return '<div class="bordline">Through the border: <b>' + esc(lb) + '</b>' +
     (diff ? ' <span style="color:#8a5a17">· the offer says ' + esc(ob) + '</span>' : '') + '</div>';
-}
-function borderFlag(leg) {
-  const lb = legBorder(leg), ob = ST.border;
-  if (!lb || !ob || bnorm(lb) === bnorm(ob)) return [];
-  return [['warn', 'This leg was counted through ' + lb + ', but the offer border is ' + ob +
-    ' — the two legs will not add up into one route.']];
 }
 function verdictBlock(leg) {
   if (leg.status === 'Approved') {
@@ -1129,55 +1121,27 @@ function blocksFor(leg) {
   return [{ title: 'Extra leg', rows: rows }];
 }
 
-function flagsFor(leg) {
-  const f = leg.fields || {};
-  const out = [];
-  if (leg.status === 'Approved') return [];
-  if (leg.status === 'Not started') {
-    out.push(['info', 'Nothing submitted yet: the leg is empty.']);
-    return out;
-  }
-  if (leg.status === 'In progress') {
-    out.push(['info', 'The logist is still working: the cost here is what is in the card now, not a submitted version.']);
-  }
-  if (!f.rateValidUntil) {
-    out.push(['warn', 'No rate valid date in this leg — the offer cannot get a validity date from it.']);
-  } else {
-    const d = daysLeft(f.rateValidUntil);
-    if (d != null && d < 0) out.push(['bad', 'Rate validity ended ' + (-d) + ' day(s) ago.']);
-    else if (d != null && d < 14) out.push(['warn', 'Rate validity ends in ' + d + ' day(s) — ask the logist to confirm it still holds.']);
-  }
-  if ((f.excludedServices || []).some(s => /guarantee/i.test(s)) || /guarantee/i.test(f.guaranteeStatus || '')) {
-    out.push(['info', 'Guarantee is not in the cost: it is charged on top as a share of the cargo value.']);
-  }
-  if (isNum(f.waitingRatePerDay)) {
-    out.push(['info', 'Detention after free time is a risk, not part of the cost: it is paid only if it happens.']);
-  }
-  if (!f.comment) out.push(['warn', 'Leg has no comment from the logist.']);
-  return out;
-}
-
-/* ── сводка стоимости оффера (process.md, шаг 8) ── */
+/* Сводка стоимости — в самом начале экрана Legs, до карточек ног (ADR-053).
+   Сначала итог: Total cost, Valid until, Transit. Ниже — расшифровка по строкам. */
 function costSummary() {
   const lines = costLines();
-  const rows = lines.map(l => '<tr><td class="k">' + esc(l.label) + '</td><td class="n">' + money(l.amount, CURRENCY) + '</td></tr>').join('');
-
-  if (!rows) {
+  if (!lines.length) {
     return '<div class="sum"><div class="sum-head">Offer cost</div>' +
       '<div class="fhint" style="padding:12px 14px">No cost in the legs yet: the logists have not sent their numbers.</div></div>';
   }
 
   const total = totalCost();
-  const totalRows = '<tr class="total"><td>Total cost</td><td class="n">' + money(total, CURRENCY) + '</td></tr>';
-
   const mv = minValid();
   const tt = totalTransitTxt();
+  const headRows =
+    '<tr class="total"><td>Total cost</td><td class="n">' + money(total, CURRENCY) + '</td></tr>' +
+    (mv ? '<tr><td class="k">Valid until (earliest leg)</td><td>' + dmy(mv) + '</td></tr>' : '') +
+    (tt ? '<tr><td class="k">Transit</td><td>' + esc(tt) + '</td></tr>' : '');
+  const rows = lines.map(l => '<tr><td class="k">' + esc(l.label) + '</td><td class="n">' + money(l.amount, CURRENCY) + '</td></tr>').join('');
+
   return '<div class="sum">' +
     '<div class="sum-head">Offer cost</div>' +
-    '<table class="doc">' + rows + totalRows +
-      (mv ? '<tr><td class="k">Valid until (earliest leg)</td><td>' + dmy(mv) + '</td></tr>' : '') +
-      (tt ? '<tr><td class="k">Transit</td><td>' + esc(tt) + '</td></tr>' : '') +
-    '</table>' +
+    '<table class="doc">' + headRows + '<tr class="sec"><td colspan="2">Cost breakdown</td></tr>' + rows + '</table>' +
   '</div>';
 }
 
