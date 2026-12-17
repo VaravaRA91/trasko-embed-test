@@ -510,8 +510,8 @@ function buildMockLegs() {
   const brd = MOCK.borderWritten || 'Alashankou';
   const cnCommon = { origin: 'Shangrao', destination: brd, cost: 96000, currency: 'CNY', qty: 2,
                      vehicleTypes: ['13.7 m'], vehicles: '2×13.7 m' };
-  const ruCommon = { origin: brd, destination: 'Malmyzh', cost: 380000, currency: 'CNY', qty: 2,
-                     vehicleTypes: ['16.5 m'], vehicles: '2×16.5 m' };
+  const ruCommon = { origin: brd, destination: 'Malmyzh', cost: 390000, currency: 'CNY', qty: 3,
+                     vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m' };
 
   const cn = { legType: 'CN Leg', pageId: 'mock-cn', name: 'ORD-2626 · CN leg',
     mode: ['In China delivery', 'Border service'], status: 'In progress', version: 0,
@@ -582,9 +582,10 @@ function legBorder(leg) {
   return String(f.destination || f.origin || '');
 }
 
-/* Сводка стоимости (process.md, шаг 8, ADR-046 пункт 3):
-   доставка CN + border × машины RU + доставка RU = себестоимость, всё в юанях.
-   Border CN-ноги — ставка за одну РФ-машину × машины из RU-ноги. */
+/* Сводка стоимости (process.md, шаг 8, ADR-017):
+   доставка CN + border × машины CN-ноги + доставка RU = себестоимость, всё в юанях.
+   Border CN-ноги — ставка за одну машину × количество машин самой CN-ноги (Qty CN-ноги),
+   а не RU-ноги: логист CN считает бордер на свои машины. */
 function costLines() {
   const out = [], cn = cnLeg(), ru = ruLeg();
   const cnCost = moneyOf(cn), border = borderOf(cn);
@@ -595,8 +596,8 @@ function costLines() {
       out.push({ label: 'CN leg · delivery', amount: cnCost });
     }
   }
-  if (cn && border != null && qtyOf(ru) > 0) {
-    out.push({ label: 'CN leg · border × ' + qtyOf(ru) + ' RU trucks', amount: border * qtyOf(ru) });
+  if (cn && border != null && qtyOf(cn) > 0) {
+    out.push({ label: 'CN leg · border × ' + qtyOf(cn) + ' CN trucks', amount: border * qtyOf(cn) });
   }
   if (moneyOf(ru) != null) out.push({ label: 'RU leg · freight', amount: moneyOf(ru) });
   extraLegs().forEach(l => {
@@ -1089,9 +1090,9 @@ function blocksFor(leg) {
     push(border, 'Extra export declaration', money(f.borderExtraDeclaration, c));
     push(border, 'Fapiao clearance', esc(f.fapiaoClearance));
     push(border, 'Reload type', esc(f.reloadType));
-    if (borderOf(leg) != null && qtyOf(ruLeg())) {
-      push(border, 'Border service × ' + qtyOf(ruLeg()) + ' RU trucks',
-        money(borderOf(leg), c) + ' × ' + qtyOf(ruLeg()) + ' = <b>' + money(borderOf(leg) * qtyOf(ruLeg()), c) + '</b>', true);
+    if (borderOf(leg) != null && qtyOf(leg)) {
+      push(border, 'Border service × ' + qtyOf(leg) + ' CN trucks',
+        money(borderOf(leg), c) + ' × ' + qtyOf(leg) + ' = <b>' + money(borderOf(leg) * qtyOf(leg), c) + '</b>', true);
     }
     return [{ title: 'Delivery', rows: delivery }, { title: 'Border service', rows: border }];
   }
@@ -1185,8 +1186,9 @@ function costSummary() {
     '<table class="doc">' + rows + totalRows +
       (mv ? '<tr><td class="k">Valid until (earliest leg)</td><td>' + dmy(mv) + '</td></tr>' : '') +
     '</table>' +
-    '<div class="fhint" style="margin-top:8px">Border of the CN leg is a per-truck rate × trucks on the RU leg. ' +
-      'All amounts are in CNY. Profit and the client price are set by sales, not here.</div>' +
+    '<div class="fhint" style="margin-top:8px">Border of the CN leg is a per-truck rate × trucks on the CN leg. ' +
+      'All amounts are in CNY. Cost per truck is the total ÷ trucks the client buys (RU leg). ' +
+      'Profit and the client price are set by sales, not here.</div>' +
   '</div>';
 }
 
