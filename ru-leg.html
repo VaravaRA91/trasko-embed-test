@@ -144,6 +144,17 @@
   .hidden{display:none !important}
   .missing{border-color:#e0a13a !important;box-shadow:0 0 0 2px rgba(224,161,58,.18) !important}
   .err{color:#b7791f;font-size:11.5px;margin-top:4px;line-height:1.35}
+  /* Крутилка на время запроса к серверу: всегда по центру окна, не зависит от выравнивания страницы. */
+  .spin-ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:50;
+    background:rgba(255,255,255,.66)}
+  .spin-ov.hidden{display:none !important}
+  .spin{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 22px;
+    background:#fff;border:1px solid #e9e9e7;border-radius:10px;box-shadow:0 4px 16px rgba(31,56,100,.12)}
+  .spin-ring{width:32px;height:32px;border-radius:50%;border:3px solid #dde3ee;border-top-color:var(--brand);
+    animation:spinrot .8s linear infinite}
+  .spin-txt{font-size:12.5px;color:#5f5e5b}
+  @keyframes spinrot{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){ .spin-ring{animation-duration:1.8s} }
   .send-err{background:#fdf4e7;border:1px solid #e0a13a;border-radius:6px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;color:#7a4d0f}
   .send-err .t{font-weight:600;margin-bottom:3px}
   .send-err .d{font-size:12px;line-height:1.4}
@@ -191,6 +202,10 @@
     <section data-id="rec" class="hidden"></section>
   </div>
   </div>
+</div>
+
+<div class="spin-ov hidden" id="spinOv" role="status" aria-live="polite">
+  <div class="spin"><div class="spin-ring"></div><div class="spin-txt" id="spinTxt">Loading…</div></div>
 </div>
 
 <div class="bar" id="bar">
@@ -787,7 +802,20 @@ function renderSubmitMsg(){
 }
 
 /* ─────────── связь с сервером (контракт §2, §7) ─────────── */
+/* Крутилка по центру экрана, пока ждём ответ сервера (загрузка, reload, отправка).
+   Счётчик: если запросов несколько, крутилка уйдёт только после последнего. */
+let SPIN_N=0;
+function spinShow(text){
+  SPIN_N++;
+  const t=$('spinTxt'); if(t) t.textContent=text||'Loading…';
+  const o=$('spinOv'); if(o) o.classList.remove('hidden');
+}
+function spinHide(){
+  SPIN_N=Math.max(0,SPIN_N-1);
+  if(!SPIN_N){ const o=$('spinOv'); if(o) o.classList.add('hidden'); }
+}
 function callGAS(body,ms){
+  spinShow(body && body.action==='submit' ? 'Sending…' : 'Loading…');
   const ctrl=new AbortController();
   const timer=setTimeout(()=>ctrl.abort(),ms||30000);   /* §7: дольше 30 секунд не ждём */
   return fetch(CTX.api,{
@@ -805,7 +833,7 @@ function callGAS(body,ms){
       code:(e&&e.name==='AbortError')?'TIMEOUT':'NETWORK',
       message:(e&&e.name==='AbortError')?'Сервер не ответил за 30 секунд.':'Связи с сервером нет.'
     }))
-    .then(r=>{ clearTimeout(timer); return r; });
+    .then(r=>{ clearTimeout(timer); spinHide(); return r; });
 }
 
 /* Готовые фразы для человека — вместо пустого экрана. */
