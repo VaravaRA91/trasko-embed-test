@@ -5,8 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Commercial Offer</title>
 <!--
-  Пульт ревьювера оффера (ADR-036, ADR-038). Оболочка на внешней статике, разговор с Apps Script
+  Пульт ревьювера оффера (ADR-036, ADR-038, ADR-046). Оболочка на внешней статике, разговор с Apps Script
   один: POST, Content-Type text/plain, JSON строкой внутри (ADR-034).
+
+  Срез 17–18.12.2026 (ADR-046): один экран Legs — карточки ног, сводка себестоимости в юанях
+  и одна кнопка «Confirm offer». Шаги Terms и Hand off убраны: продажи и КП отложены.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -17,12 +20,15 @@
   Подменить сервер можно так же, как раньше: &api=<адрес /exec> в адресе. Что написано в адресе,
   то важнее константы.
   Проверка без сервера — флаг mock:
-    ?mock=1          две ноги в состоянии «In progress», числа как в живом примере (gas-contract §9.12.2)
-    ?mock=submitted  обе ноги Submitted: версия, дата отправки, split «delivery + border», срок годности
-    ?mock=approved   CN-нога Approved, RU-нога Submitted: видно, что нога принята
-    ?mock=empty      ног нет и перехода нет: видно требование выбрать переход, дальше кнопка работает
-    ?mock=borderlocked  CN-нога уже зафиксировала переход: другой переход получает отказ BORDER_LOCKED
-    ?mock=error      канал отвечает ошибкой: как выглядит понятный текст вместо пустого экрана
+    ?mock=1            две ноги в «In progress»: кнопка подтверждения выключена (ноги не отправлены)
+    ?mock=submitted    обе ноги Submitted: кнопка включена, нажатие подтверждает оффер и показывает новый статус
+    ?mock=approved     обе ноги Approved, оффер Approved (подтверждён): кнопка выключена, статус уже новый
+    ?mock=partial      CN Submitted, RU In progress: кнопка выключена, написано, кого ждём
+    ?mock=noconfirm    обе Submitted, но offer.confirm ещё не подключён: выключена с пояснением (ADR-036)
+    ?mock=confirmerror обе Submitted, сервер отказывает: видно сообщение об отказе и ничего не записано
+    ?mock=empty        ног нет и перехода нет: видно требование выбрать переход, дальше кнопка работает
+    ?mock=borderlocked CN-нога уже зафиксировала переход: другой переход получает отказ BORDER_LOCKED
+    ?mock=error        канал отвечает ошибкой: как выглядит понятный текст вместо пустого экрана
 -->
 <style>
   *{box-sizing:border-box}
@@ -221,21 +227,16 @@
   <div id="fatal" class="hidden"></div>
 
   <div class="body" id="body">
-    <div class="stepper" id="stepper"></div>
     <div class="card" id="stage">
       <section data-id="legs"></section>
-      <section data-id="terms" class="hidden"></section>
-      <section data-id="handoff" class="hidden"></section>
     </div>
   </div>
 </div>
 
 <div class="bar" id="bar">
   <div class="in">
-    <button class="btn ghost" id="back">Back</button>
     <div class="msg" id="msg"></div>
-    <button class="btn ghost" id="copyText" style="display:none">Copy as text</button>
-    <button class="btn primary" id="next">Next</button>
+    <button class="btn primary" id="confirmBtn">Confirm offer</button>
   </div>
 </div>
 
@@ -257,8 +258,17 @@ const CTX = {
   mock:   (Q.get('mock') || '').trim(),
   api:    apiFromUrl || GAS_ENDPOINT
 };
-const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'borderlocked', 'error'];
+const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'borderlocked', 'error',
+  'partial', 'noconfirm', 'confirmerror'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
+
+/* Срез 17–18.12.2026: валюта одна — юань (ADR-046, пункт 1). */
+const CURRENCY = 'CNY';
+
+/* Действие подтверждения оффера (ADR-046, ADR-047). GAS выложил offer.confirm на /exec (версия 20)
+   и проверил живьём 17.12.2026 — кнопка включена. Правило ADR-036 остаётся:
+   если действие снова выключат или оно перестанет отвечать — вернуть false. */
+const CONFIRM_ENABLED = true;
 
 /* Пресет «FTL standard» из 20-specs/process.md, шаг 2. Меняется только новым ADR. */
 const PRESET = [
@@ -273,18 +283,13 @@ const PRESET = [
 const BORDERS = ['Manzhouli', 'Heihe', 'Suifenhe', 'Tongjiang', 'Dongning', 'Horgos',
   'Alashankou', 'Baktu', 'Jimunai', 'Dulata', 'Eren-hoto'];
 
-const STEPS = [
-  { id: 'legs',    label: 'Legs' },
-  { id: 'terms',   label: 'Terms' },
-  { id: 'handoff', label: 'Hand off' }
-];
 
 /* Подписи полей — имена свойств ноги (20-specs/gas-contract.md §9.12.4) */
 const LBL = {
   origin: 'Origin', destination: 'Destination', customsPoint: 'Customs Point',
   estimatedTtLow: 'Estimated TT Low', estimatedTtHigh: 'Estimated TT High',
   cost: 'Cost', currency: 'Currency', rateValidUntil: 'Rate valid until',
-  selectedAgent: 'Selected agent', fapiaoTransport: 'Fapiao transport', fapiaoClearance: 'Fapiao clearance',
+  selectedAgent: 'Selected agent', borderAgent: 'Border agent', fapiaoTransport: 'Fapiao transport', fapiaoClearance: 'Fapiao clearance',
   vehicleTypes: 'Vehicle types', qty: 'Qty', vehicles: 'Vehicles', serviceTerms: 'Service terms',
   borderServicePerTruck: 'Border service per truck', borderHandlingPerTruck: 'Border handling per truck',
   borderOneDeclaration: 'Border one declaration', borderExtraDeclaration: 'Border extra declaration',
@@ -333,40 +338,32 @@ function daysLeft(iso) {
 }
 function statusCls(s) {
   if (!s) return 'status';
-  if (/approved|ready|done|handed|sent/i.test(s)) return 'status ok';
+  if (/approved|confirmed|подтвержд|ready|done|handed|sent/i.test(s)) return 'status ok';
   if (/waiting|returned|draft|expired|rejected/i.test(s)) return 'status warn';
   return 'status';
+}
+function isOfferConfirmed() {
+  /* ADR-047: оффер подтверждён = Status = Approved. Слова confirm/подтверждён — запас на другие контуры. */
+  return ST.confirmed || /confirm|подтвержд|^approved$/i.test(String((ST.offer && ST.offer.status) || '').trim());
 }
 
 /* ══════════════════════════════════════════════════════════════════
    2. Состояние экрана
    ══════════════════════════════════════════════════════════════════ */
 const ST = {
-  step: 0,
   loading: false,
   creating: false,
+  confirming: false,
   error: null,        /* ошибка чтения offer.state */
-  action: null,       /* сообщение об успешном создании ног */
-  actionError: null,  /* ошибка создания ног (ноги на экране остаются) */
+  action: null,       /* сообщение об успешном действии */
+  actionError: null,  /* ошибка действия (ноги на экране остаются) */
   offer: null,
   legs: [],
   readAt: null,
-  comment: '',
   border: '',        /* переход оффера одной строкой (ADR-039) */
-  borderSource: ''   /* '' — не выбран · 'reviewer' — выбрал здесь · 'offer' — стоит на оффере · 'server' — так сказал отказ BORDER_LOCKED */
+  borderSource: '',  /* '' — не выбран · 'reviewer' — выбрал здесь · 'offer' — стоит на оффере · 'server' — так сказал отказ BORDER_LOCKED */
+  confirmed: false   /* подтверждение прошло в этой сессии */
 };
-const draftKey = () => 'offer-ctl:' + (CTX.pageId || 'mock');
-function saveDraft() {
-  try { localStorage.setItem(draftKey(), JSON.stringify({ step: ST.step, comment: ST.comment })); } catch (e) {}
-}
-function loadDraft() {
-  try {
-    const d = JSON.parse(localStorage.getItem(draftKey()) || 'null');
-    if (!d) return;
-    if (d.step >= 0 && d.step < STEPS.length) ST.step = d.step;
-    if (typeof d.comment === 'string') ST.comment = d.comment;
-  } catch (e) {}
-}
 
 /* ══════════════════════════════════════════════════════════════════
    3. Канал: один POST, JSON строкой, Content-Type text/plain (ADR-034)
@@ -404,7 +401,7 @@ async function apiCall(action, extra) {
 }
 
 /* ── подставной ответ: без сервера, чтобы картинку было видно ── */
-const MOCK = { legs: null, borderWritten: null };
+const MOCK = { legs: null, borderWritten: null, confirmed: false };
 function mockCall(action, extra) {
   return new Promise(resolve => setTimeout(() => resolve(mockReply(action, extra)), 320));
 }
@@ -413,6 +410,10 @@ function mockOfferBorder() {
   if (MOCK.borderWritten) return MOCK.borderWritten;
   if (MOCK_MODE === 'empty' || MOCK_MODE === 'borderlocked') return null;
   return 'Alashankou';
+}
+function mockOfferStatus() {
+  /* ADR-047: подтверждённый оффер имеет Status = Approved. */
+  return (MOCK.confirmed || MOCK_MODE === 'approved') ? 'Approved' : 'Waiting for Cost Legs';
 }
 function mockReply(action, extra) {
   if (MOCK_MODE === 'error') {
@@ -428,7 +429,7 @@ function mockReply(action, extra) {
         name: 'ORD-2626 · FTL via Alashankou (TEST)',
         orderNumber: 'ORD-2626',
         orderPageId: 'mock-order',
-        status: 'Waiting for Cost Legs',
+        status: mockOfferStatus(),
         version: 0,
         border: mockOfferBorder(),
         validUntil: null
@@ -436,6 +437,22 @@ function mockReply(action, extra) {
       legsCount: legs.length,
       legs: legs
     };
+  }
+  if (action === 'offer.confirm') {
+    if (MOCK_MODE === 'confirmerror') {
+      return { ok: false, code: 'LEGS_NOT_READY',
+        message: 'Both legs must be Submitted before confirming. Nothing was written.' };
+    }
+    const legs = mockLegs();
+    const notReady = legs.filter(l => l.status !== 'Submitted');
+    if (legs.length < 2 || notReady.length) {
+      return { ok: false, code: 'LEGS_NOT_READY',
+        message: 'Both legs must be Submitted before confirming. Nothing was written.' };
+    }
+    legs.forEach(l => { l.status = 'Approved'; });
+    MOCK.confirmed = true;
+    return { ok: true, action: 'offer.confirm', repeated: false, confirmed: true,
+      offerStatus: 'Approved', orderStatus: 'Quotation is ready' };
   }
   if (action === 'offer.legs.create') {
     const legs = mockLegs();
@@ -506,13 +523,13 @@ function buildMockLegs() {
   /* CN-нога уже создана и зафиксировала переход, RU-ноги ещё нет — отсюда и отказ BORDER_LOCKED */
   if (MOCK_MODE === 'borderlocked') return [cn];
 
-  if (MOCK_MODE === 'submitted' || MOCK_MODE === 'approved') {
+  if (['submitted', 'approved', 'noconfirm', 'confirmerror', 'partial'].indexOf(MOCK_MODE) >= 0) {
     cn.status = MOCK_MODE === 'approved' ? 'Approved' : 'Submitted';
     cn.version = MOCK_MODE === 'approved' ? 2 : 1;
     cn.submittedAt = MOCK_MODE === 'approved' ? '2026-12-10T06:20:00.000Z' : '2026-12-09T09:12:00.000Z';
     cn.fields = Object.assign(cn.fields, {
       estimatedTtLow: 5, estimatedTtHigh: 7, rateValidUntil: '2026-12-30',
-      selectedAgent: 'Ningbo Trans', fapiaoTransport: '9%', fapiaoClearance: '6%',
+      selectedAgent: 'Ningbo Trans', borderAgent: 'Sinotrans Border', fapiaoTransport: '9%', fapiaoClearance: '6%',
       borderServicePerTruck: 10500, borderHandlingPerTruck: 8000,
       borderOneDeclaration: 2500, borderExtraDeclaration: 0, reloadType: 'Forklift',
       includedServices: ['Pickup at shipper’s warehouse and delivery to the border warehouse',
@@ -520,8 +537,11 @@ function buildMockLegs() {
       excludedServices: [],
       comment: 'Rate holds if the cargo is ready at the warehouse by 12 Dec.'
     });
-    ru.status = 'Submitted'; ru.version = 1; ru.submittedAt = '2026-12-09T14:03:00.000Z';
-    ru.fields = Object.assign(ru.fields, {
+    const ruSubmitted = MOCK_MODE !== 'partial';
+    ru.status = MOCK_MODE === 'approved' ? 'Approved' : (ruSubmitted ? 'Submitted' : 'In progress');
+    ru.version = MOCK_MODE === 'approved' ? 2 : (ruSubmitted ? 1 : 0);
+    ru.submittedAt = MOCK_MODE === 'approved' ? '2026-12-10T06:20:00.000Z' : (ruSubmitted ? '2026-12-09T14:03:00.000Z' : null);
+    if (ruSubmitted) ru.fields = Object.assign(ru.fields, {
       customsPoint: 'Chelyabinsk', estimatedTtLow: 10, estimatedTtHigh: 14,
       rateValidUntil: '2026-12-20', freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
       waitingRatePerDay: 1500, waitingCurrency: 'CNY',
@@ -545,7 +565,7 @@ const ruLeg = () => legByType('RU Leg');
 const extraLegs = () => ST.legs.filter(l => l.legType !== 'CN Leg' && l.legType !== 'RU Leg');
 const qtyOf = leg => (leg && leg.fields && isNum(leg.fields.qty) && +leg.fields.qty > 0) ? +leg.fields.qty : 0;
 const moneyOf = leg => (leg && leg.fields && isNum(leg.fields.cost)) ? +leg.fields.cost : null;
-const curOf = leg => (leg && leg.fields && leg.fields.currency) || '';
+const curOf = leg => CURRENCY; /* валюта одна — юань (ADR-046) */
 const borderOf = leg => (leg && leg.fields && isNum(leg.fields.borderServicePerTruck)) ? +leg.fields.borderServicePerTruck : null;
 
 /* ── переход оффера (ADR-039): одно поле, обе ноги смотрят только туда ── */
@@ -562,34 +582,30 @@ function legBorder(leg) {
   return String(f.destination || f.origin || '');
 }
 
-/* Сводка стоимости (process.md, шаг 8). Border CN-ноги — ставка за одну РФ-машину × машины из RU-ноги. */
+/* Сводка стоимости (process.md, шаг 8, ADR-046 пункт 3):
+   доставка CN + border × машины RU + доставка RU = себестоимость, всё в юанях.
+   Border CN-ноги — ставка за одну РФ-машину × машины из RU-ноги. */
 function costLines() {
   const out = [], cn = cnLeg(), ru = ruLeg();
   const cnCost = moneyOf(cn), border = borderOf(cn);
   if (cnCost != null) {
     if (border != null && qtyOf(cn) > 0) {
-      out.push({ label: 'CN leg · delivery', amount: cnCost - border * qtyOf(cn), cur: curOf(cn) });
+      out.push({ label: 'CN leg · delivery', amount: cnCost - border * qtyOf(cn) });
     } else {
-      out.push({ label: 'CN leg', amount: cnCost, cur: curOf(cn) });
+      out.push({ label: 'CN leg · delivery', amount: cnCost });
     }
   }
   if (cn && border != null && qtyOf(ru) > 0) {
-    out.push({ label: 'CN leg · border × ' + qtyOf(ru) + ' RU trucks', amount: border * qtyOf(ru), cur: curOf(cn) });
+    out.push({ label: 'CN leg · border × ' + qtyOf(ru) + ' RU trucks', amount: border * qtyOf(ru) });
   }
-  if (moneyOf(ru) != null) out.push({ label: 'RU leg · freight', amount: moneyOf(ru), cur: curOf(ru) });
+  if (moneyOf(ru) != null) out.push({ label: 'RU leg · freight', amount: moneyOf(ru) });
   extraLegs().forEach(l => {
-    if (moneyOf(l) != null) out.push({ label: (l.legType || 'Extra leg'), amount: moneyOf(l), cur: curOf(l) });
+    if (moneyOf(l) != null) out.push({ label: (l.legType || 'Extra leg'), amount: moneyOf(l) });
   });
   return out;
 }
-function totalsByCur() {
-  const m = {};
-  costLines().forEach(l => { const k = l.cur || 'no currency'; m[k] = (m[k] || 0) + (+l.amount || 0); });
-  return m;
-}
-function oneCurrency() {
-  const k = Object.keys(totalsByCur());
-  return k.length === 1 ? k[0] : '';
+function totalCost() {
+  return costLines().reduce((s, l) => s + (+l.amount || 0), 0);
 }
 /* Valid until = минимальная из дат ног (process.md, шаг 8) */
 function legDates() {
@@ -601,15 +617,7 @@ function minValid() {
   const d = legDates().map(x => String(x.date).slice(0, 10)).sort();
   return d.length ? d[0] : '';
 }
-function servicesMerged() {
-  const inc = [], exc = [];
-  ST.legs.forEach(l => {
-    const f = l.fields || {};
-    (f.includedServices || []).forEach(s => inc.push(s));
-    (f.excludedServices || []).forEach(s => exc.push(s));
-  });
-  return { inc: inc, exc: exc };
-}
+function servicesMerged() {}
 
 /* ══════════════════════════════════════════════════════════════════
    5. Действия
@@ -629,8 +637,6 @@ async function reload(keepMessage) {
     const ob = offerBorder();
     if (ob) { ST.border = ob; ST.borderSource = ST.borderSource === 'server' ? 'server' : 'offer'; }
     else if (ST.borderSource === 'offer') { ST.border = ''; ST.borderSource = ''; }
-    /* черновик шага не должен оставлять ревьювера на «Hand off» с пустым оффером */
-    if (!ST.legs.length) ST.step = 0;
   } else {
     ST.error = r || { ok: false, code: 'INTERNAL', message: 'No answer from the channel.' };
   }
@@ -699,6 +705,55 @@ async function createLegs() {
   render();
 }
 
+/* ── подтверждение оффера: одна кнопка (ADR-046, пункт 2) ──
+   Действие offer.confirm; тело {action, token, offerPageId} собирает apiCall(). */
+function confirmConnected() {
+  if (MOCK_MODE) return MOCK_MODE !== 'noconfirm';
+  return CONFIRM_ENABLED;
+}
+function confirmReadiness() {
+  if (ST.loading) return { ok: false, msg: 'Reading the offer…' };
+  if (ST.error) return { ok: false, msg: 'The channel did not give the legs — see the text above.' };
+  if (ST.creating) return { ok: false, msg: 'Creating legs…' };
+  if (ST.confirming) return { ok: false, msg: 'Confirming the offer…' };
+  if (isOfferConfirmed()) return { ok: false, msg: 'This offer is already confirmed — nothing more to do in the panel.' };
+  const waiting = [];
+  const cn = cnLeg(), ru = ruLeg();
+  if (!cn) waiting.push('CN Leg (no leg yet)');
+  else if (cn.status !== 'Submitted') waiting.push('CN Leg (' + (cn.status || 'status empty') + ')');
+  if (!ru) waiting.push('RU Leg (no leg yet)');
+  else if (ru.status !== 'Submitted') waiting.push('RU Leg (' + (ru.status || 'status empty') + ')');
+  if (waiting.length) {
+    return { ok: false, msg: 'Both legs must be submitted before confirming. Waiting for: ' + waiting.join(', ') + '.' };
+  }
+  if (!confirmConnected()) {
+    return { ok: false, msg: 'Not connected yet: offer.confirm is not in the contract and GAS does not answer it yet (ADR-036). Nothing is written.' };
+  }
+  return { ok: true, msg: 'Both legs are submitted. Confirm accepts them and marks the offer confirmed.' };
+}
+async function confirmOffer() {
+  if (ST.confirming || !confirmReadiness().ok) return;
+  ST.confirming = true; ST.action = null; ST.actionError = null;
+  render();
+  const r = await apiCall('offer.confirm', {});
+  ST.confirming = false;
+  if (r && r.ok) {
+    ST.confirmed = true;
+    await reload(true);
+    const st = (ST.offer && ST.offer.status) || r.offerStatus || r.status || '';
+    const ord = r.orderStatus ? String(r.orderStatus) : '';
+    ST.action = { cls: 'ok', text: (r.repeated ? 'Offer was already confirmed — nothing was written.' : 'Offer confirmed.') +
+      (st ? ' Offer status: ' + st + '.' : '') + (ord ? ' Request status: ' + ord + '.' : '') };
+    render();
+    return;
+  }
+  ST.actionError = {
+    cls: 'bad', code: (r && r.code) || 'INTERNAL',
+    text: (r && r.message) || 'The server did not answer.'
+  };
+  render();
+}
+
 /* ══════════════════════════════════════════════════════════════════
    6. Рисование: шапка, шаги, нижняя полоса
    ══════════════════════════════════════════════════════════════════ */
@@ -707,7 +762,7 @@ function render() {
   $('fatal').classList.add('hidden');
   $('body').classList.remove('hidden');
   $('bar').classList.remove('hidden');
-  renderHeader(); renderStepper(); renderStage(); renderBar();
+  renderHeader(); renderStage(); renderBar();
 }
 
 function fatalIssues() {
@@ -761,40 +816,13 @@ function renderHeader() {
   $('save').textContent = ST.loading ? 'reading…' : bits.join(' · ');
 }
 
-function renderStepper() {
-  $('stepper').innerHTML = STEPS.map((s, i) => {
-    const cls = i === ST.step ? 'active' : (i < ST.step ? 'done' : '');
-    const lock = i > ST.step ? ' locked' : '';
-    const dis = i > ST.step ? 'disabled' : '';
-    return '<button class="st ' + cls + lock + '" data-step="' + i + '" ' + dis + '>' +
-      '<span class="dot">' + (i < ST.step ? '✓' : (i + 1)) + '</span>' + s.label + '</button>';
-  }).join('');
-  $$('.st').forEach(b => {
-    b.onclick = () => {
-      if (b.disabled) return;
-      ST.step = +b.dataset.step; saveDraft(); render();
-    };
-  });
-}
-
 function renderBar() {
-  const last = ST.step === STEPS.length - 1;
-  $('back').disabled = ST.step === 0;
-  $('next').textContent = last ? 'Hand off to sales' : 'Next';
-  $('next').disabled = last ? true : (ST.step === 0 && (ST.loading || !!ST.error || !ST.legs.length));
-  $('copyText').style.display = last ? '' : 'none';
-
-  const msg = [];
-  if (ST.step === 0) {
-    if (ST.loading) msg.push('Reading the offer…');
-    else if (ST.error) msg.push('The channel did not give the legs — see the text above.');
-    else if (!ST.border) msg.push('Choose the border crossing first: without it FTL standard stays off.');
-    else if (!ST.legs.length) msg.push('No legs yet: press FTL standard.');
-    else msg.push('Approve and Return are not connected yet — waiting for the next contract version.');
-  }
-  if (ST.step === 1 && !minValid()) msg.push('The legs have no rate valid date: the offer has no validity date.');
-  if (last) msg.push('Hand off is not connected: the contract has no offer.handoff action yet.');
-  $('msg').textContent = msg.join(' ');
+  const r = confirmReadiness();
+  const btn = $('confirmBtn');
+  btn.textContent = ST.confirming ? 'Confirming…' : 'Confirm offer';
+  btn.disabled = !r.ok;
+  btn.title = r.ok ? '' : r.msg;
+  $('msg').textContent = r.msg || '';
 }
 
 /* ── таблица строк ── */
@@ -858,7 +886,7 @@ function stepLegs() {
 
   return '<div class="cardhead">' +
       '<div><h2>Legs</h2>' +
-        '<p class="lead">What the logists wrote in their legs, read-only. Approve and Return come with the next contract version.</p>' +
+        '<p class="lead">What the logists wrote in their legs, read-only. When both legs are submitted, confirm the offer below.</p>' +
       '</div>' +
       '<div class="act">' + borderControl() + createBtn + refreshBtn + '</div>' +
     '</div>' +
@@ -916,6 +944,7 @@ function hintFor(code) {
     case 'BAD_REQUEST': return 'The server did not accept the request. The fields it complains about are in the answer.';
     case 'CONFIG_ERROR': return 'The Apps Script has no settings: the Notion token or the shell address is not filled in.';
     case 'BORDER_LOCKED': return 'The legs that already exist fixed the border crossing. The panel only shows it; a change needs new legs (Reopen).';
+    case 'LEGS_NOT_READY': return 'Both legs must be Submitted before the offer can be confirmed. Nothing was changed.';
     case 'NOTION_ERROR': return 'Notion did not answer. Nothing was changed.';
     case 'INTERNAL': return 'Something unexpected on the server. The request id helps to find it in the logs.';
     case 'NETWORK': return 'The request did not leave the browser: no network, wrong address, or the address is blocked.';
@@ -986,13 +1015,10 @@ function borderFlag(leg) {
     ' — the two legs will not add up into one route.']];
 }
 function verdictBlock(leg) {
-  const note = leg.status === 'Approved'
-    ? 'This leg is already approved: it is accepted, and it is never created again. A change needs Reopen.'
-    : 'Approve and Return to logist are shown, but not connected: the contract has no offer.leg.approve / offer.leg.return yet.';
-  return '<div class="verdict">' +
-    '<div class="seg"><button disabled title="not connected yet">Approve</button>' +
-      '<button disabled title="not connected yet">Return to logist</button></div>' +
-    '<div class="note cap">' + esc(note) + '</div></div>';
+  if (leg.status === 'Approved') {
+    return '<div class="verdict"><div class="note cap">This leg is approved: it is accepted and locked.</div></div>';
+  }
+  return '';
 }
 function svcBox(f) {
   const inc = f.includedServices || [], exc = f.excludedServices || [];
@@ -1036,6 +1062,7 @@ function blocksFor(leg) {
     push(delivery, 'Transport', (leg.mode || []).join(' · '));
     push(delivery, 'Transit', ttTxt(f));
     push(delivery, 'Agent', esc(f.selectedAgent));
+    push(delivery, 'Border agent', esc(f.borderAgent));
     push(delivery, 'Fapiao transport', esc(f.fapiaoTransport));
     push(delivery, 'Rate valid until', f.rateValidUntil ? dmy(f.rateValidUntil) : '');
     push(delivery, 'Trucks', trucksTxt(f));
@@ -1120,29 +1147,22 @@ function flagsFor(leg) {
   return out;
 }
 
-/* ── сводка стоимости оффера ── */
+/* ── сводка стоимости оффера (process.md, шаг 8) ── */
 function costSummary() {
   const lines = costLines();
-  const totals = totalsByCur();
-  const curKeys = Object.keys(totals);
-  const single = curKeys.length === 1 ? curKeys[0] : '';
-  const rows = lines.map(l => '<tr><td class="k">' + esc(l.label) + '</td><td class="n">' + money(l.amount, l.cur) + '</td></tr>').join('');
+  const rows = lines.map(l => '<tr><td class="k">' + esc(l.label) + '</td><td class="n">' + money(l.amount, CURRENCY) + '</td></tr>').join('');
 
-  let totalRows = '';
-  if (single) {
-    totalRows += '<tr class="total"><td>Total cost</td><td class="n">' + money(totals[single], single) + '</td></tr>';
-    if (qtyOf(ruLeg())) {
-      totalRows += '<tr><td class="k">Cost per truck the client buys</td><td class="n">' +
-        money(totals[single] / qtyOf(ruLeg()), single) +
-        ' <span style="color:#9b9a97">· ' + qtyOf(ruLeg()) + ' trucks</span></td></tr>';
-    }
-  } else if (curKeys.length > 1) {
-    totalRows += curKeys.map(k => '<tr class="total"><td>Total in ' + esc(k) + '</td><td class="n">' + money(totals[k], '') + '</td></tr>').join('');
-  }
-
-  if (!rows && !totalRows) {
+  if (!rows) {
     return '<div class="sum"><div class="sum-head">Offer cost</div>' +
       '<div class="fhint" style="padding:12px 14px">No cost in the legs yet: the logists have not sent their numbers.</div></div>';
+  }
+
+  const total = totalCost();
+  const qty = qtyOf(ruLeg());
+  let totalRows = '<tr class="total"><td>Total cost</td><td class="n">' + money(total, CURRENCY) + '</td></tr>';
+  if (qty > 0) {
+    totalRows += '<tr><td class="k">Cost per truck the client buys</td><td class="n">' +
+      money(total / qty, CURRENCY) + ' <span style="color:#9b9a97">· ' + qty + ' trucks</span></td></tr>';
   }
 
   const mv = minValid();
@@ -1152,102 +1172,16 @@ function costSummary() {
       (mv ? '<tr><td class="k">Valid until (earliest leg)</td><td>' + dmy(mv) + '</td></tr>' : '') +
     '</table>' +
     '<div class="fhint" style="margin-top:8px">Border of the CN leg is a per-truck rate × trucks on the RU leg. ' +
-      (curKeys.length > 1 ? 'The legs are in different currencies and the panel does not convert them. ' : '') +
-      'Profit and the client price are set by sales, not here.</div>' +
-  '</div>';
-}
-
-/* ─────────── шаг 2: условия ─────────── */
-function stepTerms() {
-  const mv = minValid();
-  const perLeg = ST.legs.map(l => {
-    const d = l.fields && l.fields.rateValidUntil;
-    return esc(l.legType || 'Leg') + ' ' + (d ? dmy(d) : '— no date');
-  }).join(' · ');
-
-  return '<h2>Terms</h2><p class="lead">What the client sees next to the price.</p>' +
-    '<div class="fline"><div class="f"><label>Rate valid until</label>' +
-      '<div class="fhint">The earliest of the dates in the legs: a client must not get a date one leg cannot hold.</div></div>' +
-      '<input value="' + esc(mv ? dmy(mv) : '—') + '" disabled></div>' +
-    '<div class="f" style="margin-top:12px"><label>Comment for sales <span class="opt">— optional</span></label>' +
-      '<textarea id="comment" placeholder="anything sales must know before sending">' + esc(ST.comment) + '</textarea>' +
-      '<div class="fhint">Stays in this browser for now: the panel has no action that writes a comment to the offer.</div></div>' +
-    '<div class="note">Dates in the legs: ' + (perLeg || '—') + '. The earliest one goes to the client.</div>' +
-    '<div class="note cap">Payment terms and profit are sales decisions. They are set on the offer card after the handoff.</div>';
-}
-
-/* ─────────── шаг 3: передача ─────────── */
-function stepHandoff() {
-  const cn = cnLeg(), ru = ruLeg();
-  const totals = totalsByCur(), curKeys = Object.keys(totals);
-  const single = curKeys.length === 1 ? curKeys[0] : '';
-
-  const rows = costLines().map(l => '<tr><td class="k">' + esc(l.label) + '</td><td class="n">' + money(l.amount, l.cur) + '</td></tr>').join('') +
-    (single ? '<tr class="total"><td>Total cost</td><td class="n">' + money(totals[single], single) + '</td></tr>' : '') +
-    '<tr><td class="k">Valid until</td><td>' + (minValid() ? dmy(minValid()) : '<span style="color:#9b9a97">no date in the legs</span>') + '</td></tr>' +
-    '<tr><td class="k">Gateway / Border</td><td>' + (ST.border ? esc(ST.border) : '<span style="color:#9b9a97">not chosen</span>') +
-      (ST.border && [legBorder(cn), legBorder(ru)].some(v => v && bnorm(v) !== bnorm(ST.border))
-        ? ' <span style="color:#8a5a17">— a leg was counted through another border</span>' : '') + '</td></tr>' +
-    (cn && (cn.fields.fapiaoTransport || cn.fields.fapiaoClearance)
-      ? '<tr><td class="k">Fapiao · CN leg</td><td>transport ' + esc(cn.fields.fapiaoTransport || '—') +
-        ' · clearance ' + esc(cn.fields.fapiaoClearance || '—') +
-        ' <span style="color:#9b9a97">— for sales, not for the client</span></td></tr>' : '') +
-    (ru && isNum(ru.fields.waitingRatePerDay)
-      ? '<tr><td class="k">Detention · RU leg</td><td>' + money(ru.fields.waitingRatePerDay, ru.fields.waitingCurrency || curOf(ru)) +
-        ' per truck per day after free time <span style="color:#9b9a97">— risk, not in cost</span></td></tr>' : '') +
-    '<tr><td class="k">Profit</td><td style="color:#9b9a97">set by sales · Profit</td></tr>' +
-    '<tr><td class="k">Client price</td><td style="color:#9b9a97">formula · Cost + Profit</td></tr>';
-
-  return '<h2>Hand off</h2>' +
-    '<p class="lead">The summary sales will see. Hand off itself is not connected yet.</p>' +
-    '<table class="doc"><tr class="sec"><td colspan="2">What sales gets</td></tr>' + rows + '</table>' +
-    '<div class="note cap">Hand off sets <b>Handoff Status = Handed off</b> and fixes the offer version. ' +
-      'That action is not in the contract yet, so the button is off. Any change on a leg needs a new handoff.</div>' +
-    '<div style="margin-top:18px"><div class="qcap">What the client will see</div>' + quoteHTML() + '</div>';
-}
-function quoteHTML() {
-  const o = ST.offer || {};
-  const svc = servicesMerged();
-  const li = list => list.length
-    ? '<ul style="margin:6px 0 0;padding-left:16px;font-size:12px;line-height:1.45">' + list.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>'
-    : '<div style="font-size:12px;color:#9b9a97">—</div>';
-  const tt = ST.legs.map(l => ttTxt(l.fields || {})).filter(Boolean).join(' / ');
-  const route = (cnLeg() && cnLeg().fields.origin && ruLeg() && ruLeg().fields.destination)
-    ? cnLeg().fields.origin + ' → ' + ruLeg().fields.destination : '';
-  const totals = totalsByCur(), curKeys = Object.keys(totals);
-  const costTxt = curKeys.length === 1 ? money(totals[curKeys[0]], curKeys[0])
-    : curKeys.map(k => money(totals[k], k)).join(' + ');
-
-  return '<div class="quote">' +
-    '<div class="qhead">' +
-      '<div><div class="qco">' + esc(o.orderNumber || o.name || '—') + '</div>' +
-        '<div class="qsub">' + esc(o.name || '') + '</div></div>' +
-      '<div class="qright"><div>Date: ' + dmy(todayISO()) + '</div>' +
-        '<div>Valid till: ' + (minValid() ? dmy(minValid()) : '—') + '</div></div>' +
-    '</div>' +
-    '<div class="qrow"><b>Option:</b> FTL' + (qtyOf(ruLeg()) ? ' · ' + qtyOf(ruLeg()) + ' trucks' : '') + '</div>' +
-    (route ? '<div class="qrow"><b>Route:</b> ' + esc(route) + '</div>' : '') +
-    (tt ? '<div class="qrow"><b>Transit:</b> ' + esc(tt) + '</div>' : '') +
-    '<div class="qrow"><b>Price:</b> <span class="qprice">set by sales</span> ' +
-      '<span style="color:#6b7280;font-size:12px">cost ' + (costTxt || '—') + '</span></div>' +
-    '<div class="qgrid">' +
-      '<div><div class="qcolh in">Included</div>' + li(svc.inc) + '</div>' +
-      '<div><div class="qcolh ex">Not included</div>' + li(svc.exc) + '</div>' +
-    '</div>' +
-    '<div class="qnote">Payment terms — sales.</div>' +
+      'All amounts are in CNY. Profit and the client price are set by sales, not here.</div>' +
   '</div>';
 }
 
 /* ══════════════════════════════════════════════════════════════════
    7. Сборка экрана
    ══════════════════════════════════════════════════════════════════ */
-const STAGE = { legs: stepLegs, terms: stepTerms, handoff: stepHandoff };
 function renderStage() {
-  const id = STEPS[ST.step].id;
-  $$('#stage section').forEach(sec => {
-    sec.innerHTML = STAGE[sec.dataset.id]();
-    sec.classList.toggle('hidden', sec.dataset.id !== id);
-  });
+  const sec = document.querySelector('#stage section[data-id="legs"]');
+  sec.innerHTML = stepLegs();
   const c = $('createBtn'); if (c) c.onclick = createLegs;
   const bs = $('borderSel');
   if (bs && !bs.disabled) bs.onchange = () => {
@@ -1257,44 +1191,13 @@ function renderStage() {
   };
   const r = $('refreshBtn'); if (r) r.onclick = reload;
   const t = $('retryBtn'); if (t) t.onclick = reload;
-  const cm = $('comment');
-  if (cm) cm.oninput = () => { ST.comment = cm.value; saveDraft(); };
 }
 
-$('next').onclick = () => {
-  if ($('next').disabled) return;
-  ST.step++; saveDraft(); render(); window.scrollTo(0, 0);
-};
-$('back').onclick = () => {
-  if (ST.step > 0) { ST.step--; saveDraft(); render(); window.scrollTo(0, 0); }
-};
-$('copyText').onclick = () => {
-  const totals = totalsByCur(), curKeys = Object.keys(totals);
-  const txt = [
-    (ST.offer && (ST.offer.orderNumber || ST.offer.name)) || '',
-    'Valid until: ' + (minValid() ? dmy(minValid()) : '—'),
-    'Total cost: ' + (curKeys.length === 1 ? money(totals[curKeys[0]], curKeys[0]) : curKeys.map(k => money(totals[k], k)).join(' + ')),
-    'Profit / client price: set by sales',
-    '',
-    costLines().map(l => l.label + ': ' + money(l.amount, l.cur)).join('\n')
-  ].join('\n');
-  const btn = $('copyText'), old = btn.textContent;
-  const done = () => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = old; }, 1500); };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => fallbackCopy(txt, done));
-  else fallbackCopy(txt, done);
-};
-function fallbackCopy(txt, cb) {
-  const ta = document.createElement('textarea');
-  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); } catch (e) {}
-  ta.remove(); cb();
-}
+$('confirmBtn').onclick = confirmOffer;
 
 /* ══════════════════════════════════════════════════════════════════
    8. Старт: один вызов offer.state, один раз
    ══════════════════════════════════════════════════════════════════ */
-loadDraft();
 render();
 if (!fatalIssues().length) reload();
 </script>
