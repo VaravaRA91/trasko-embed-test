@@ -530,8 +530,8 @@ function buildMockLegs() {
     cn.fields = Object.assign(cn.fields, {
       estimatedTtLow: 5, estimatedTtHigh: 7, rateValidUntil: '2026-12-30',
       selectedAgent: 'Ningbo Trans', borderAgent: 'Sinotrans Border', fapiaoTransport: '9%', fapiaoClearance: '6%',
-      borderServicePerTruck: 10500, borderHandlingPerTruck: 8000,
-      borderOneDeclaration: 2500, borderExtraDeclaration: 0, reloadType: 'Forklift',
+      borderServicePerTruck: 42000, borderHandlingPerTruck: 38000,
+      borderOneDeclaration: 4000, borderExtraDeclaration: 0, reloadType: 'Forklift',
       includedServices: ['Pickup at shipper’s warehouse and delivery to the border warehouse',
         'Cargo insurance', 'Loading services at origin', 'Packing, marking & materials'],
       excludedServices: [],
@@ -1041,13 +1041,27 @@ function ttTxt(f) {
   if (isNum(f.estimatedTtHigh)) return 'up to ' + fmt(f.estimatedTtHigh) + ' days';
   return '';
 }
-function trucksTxt(f) {
+/* Строка Trucks. ADR-017: у CN-ноги Cost — «всё включено» (доставка + border),
+   поэтому ставка доставки за машину = (Cost − Border service per truck × Qty) / Qty:
+   она умножается на Qty и даёт строку Delivery total. Ставка «всё включено» —
+   отдельной подписью all-in per truck, чтобы числа не путались.
+   У RU-ноги Cost — это фрахт целиком, там rate per truck = Cost / Qty. */
+function trucksTxt(f, legType) {
   const out = [];
   if (f.vehicles) out.push(esc(f.vehicles));
   else if (f.vehicleTypes && f.vehicleTypes.length) out.push(esc(f.vehicleTypes.join(' · ')));
+  const qty = isNum(f.qty) ? +f.qty : 0;
+  const cost = isNum(f.cost) ? +f.cost : null;
   if (isNum(f.qty)) out.push('Qty ' + fmt(f.qty));
-  if (moneyOf({ fields: f }) != null && qtyOf({ fields: f })) {
-    out.push('rate per truck ' + money(+f.cost / +f.qty, f.currency));
+  if (cost != null && qty > 0) {
+    const allIn = cost / qty;
+    if (legType === 'CN Leg' && isNum(f.borderServicePerTruck)) {
+      const deliveryPerTruck = (cost - (+f.borderServicePerTruck) * qty) / qty;
+      out.push('rate per truck ' + money(deliveryPerTruck, CURRENCY));
+      out.push('all-in per truck ' + money(allIn, CURRENCY));
+    } else {
+      out.push('rate per truck ' + money(allIn, CURRENCY));
+    }
   }
   return out.join(' · ');
 }
@@ -1065,7 +1079,7 @@ function blocksFor(leg) {
     push(delivery, 'Border agent', esc(f.borderAgent));
     push(delivery, 'Fapiao transport', esc(f.fapiaoTransport));
     push(delivery, 'Rate valid until', f.rateValidUntil ? dmy(f.rateValidUntil) : '');
-    push(delivery, 'Trucks', trucksTxt(f));
+    push(delivery, 'Trucks', trucksTxt(f, leg.legType));
     if (moneyOf(leg) != null && borderOf(leg) != null && qtyOf(leg)) {
       push(delivery, 'Delivery total', money(moneyOf(leg) - borderOf(leg) * qtyOf(leg), c), true);
     }
@@ -1087,7 +1101,7 @@ function blocksFor(leg) {
     push(rows, 'Customs Clearance', esc(f.customsPoint));
     push(rows, 'Transit', ttTxt(f));
     push(rows, 'Rate valid until', f.rateValidUntil ? dmy(f.rateValidUntil) : '');
-    push(rows, 'Trucks', trucksTxt(f));
+    push(rows, 'Trucks', trucksTxt(f, leg.legType));
     const ft = [];
     if (isNum(f.freeTimeChina)) ft.push('in China ' + fmt(f.freeTimeChina) + ' d');
     if (isNum(f.freeTimeCustoms)) ft.push('at customs ' + fmt(f.freeTimeCustoms) + ' d');
