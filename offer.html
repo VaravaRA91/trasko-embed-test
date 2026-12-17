@@ -1042,13 +1042,13 @@ function blocksFor(leg) {
     push(delivery, 'Transport', (leg.mode || []).join(' · '));
     push(delivery, 'Transit', ttTxt(f));
     push(delivery, 'Agent', esc(f.selectedAgent));
-    push(delivery, 'Border agent', esc(f.borderAgent));
     push(delivery, 'Fapiao transport', esc(f.fapiaoTransport));
     push(delivery, 'Rate valid until', f.rateValidUntil ? dmy(f.rateValidUntil) : '');
     push(delivery, 'Trucks', trucksTxt(f));
     if (moneyOf(leg) != null) {
       push(delivery, 'Delivery total', money(moneyOf(leg), c), true);
     }
+    push(border, 'Border agent', esc(f.borderAgent));
     push(border, 'Border service per truck', money(f.borderServicePerTruck, c), true);
     push(border, 'Border handling per truck', money(f.borderHandlingPerTruck, c));
     push(border, 'Export Declaration', money(f.borderOneDeclaration, c));
