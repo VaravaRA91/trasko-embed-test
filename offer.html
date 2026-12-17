@@ -986,9 +986,6 @@ function legCard(leg) {
   const chipCls = appr ? 'chip app' : (leg.status ? 'chip st' : 'chip none');
   const blocks = blocksFor(leg).map(b => rowsToTable(b.title, b.rows)).join('');
   const svc = svcBox(f);
-  const costLine = moneyOf(leg) != null
-    ? '<table class="doc"><tr class="total"><td>Leg cost</td><td class="n">' + money(moneyOf(leg), curOf(leg)) + '</td></tr></table>'
-    : '<div class="note">This leg has no cost yet: nothing was submitted.</div>';
   const comment = f.comment ? '<div class="note">Logist comment: ' + esc(f.comment) + '</div>' : '';
 
   return '<div class="leg' + (appr ? ' appr' : '') + '">' +
@@ -1004,7 +1001,7 @@ function legCard(leg) {
         ' · Submitted: ' + (leg.submittedAt ? dmy(leg.submittedAt) : 'not submitted') +
       '</div>' +
       borderLineHTML(leg) +
-      blocks + svc + costLine + comment + verdictBlock(leg) +
+      blocks + svc + comment + verdictBlock(leg) +
     '</div>' +
   '</div>';
 }
