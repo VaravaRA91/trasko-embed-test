@@ -918,9 +918,15 @@ async function boot(){
   const cv = (r.cargoValue!=null&&r.cargoValue!=='') ? +r.cargoValue
            : (r.context&&r.context.cargoValue!=null&&r.context.cargoValue!=='') ? +r.context.cargoValue : null;
   LEG.cargoValue = (cv!=null && cv>0) ? cv : null;
+  /* Переход из оффера (ADR-039): GAS при создании ноги пишет его в Origin, а leg отдаёт
+     в context.origin. Пусто в context — поле From остаётся пустым. */
+  const ctxOrigin = (r.context && r.context.origin!=null) ? String(r.context.origin).trim() : '';
+  LEG.gateway = ctxOrigin;
   if(CTX.fresh) clearThisLegDrafts();          /* аварийный сброс: только эта нога */
   if(REM.version>0){ renderRecorded(); return; }   /* отправлено — показываем записанное */
-  const d=load(); if(d) S=d;                   /* нет черновика — чистая форма */
+  const d=load();
+  if(d) S=d;                                   /* черновик есть — он главнее */
+  else if(LEG.gateway) S.origin=LEG.gateway;   /* черновика нет — ставим переход в поле From */
   render();
 }
 
