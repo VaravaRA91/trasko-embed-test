@@ -1154,12 +1154,7 @@ function costSummary() {
   }
 
   const total = totalCost();
-  const qty = qtyOf(ruLeg());
-  let totalRows = '<tr class="total"><td>Total cost</td><td class="n">' + money(total, CURRENCY) + '</td></tr>';
-  if (qty > 0) {
-    totalRows += '<tr><td class="k">Cost per truck the client buys</td><td class="n">' +
-      money(total / qty, CURRENCY) + ' <span style="color:#9b9a97">· ' + qty + ' trucks</span></td></tr>';
-  }
+  const totalRows = '<tr class="total"><td>Total cost</td><td class="n">' + money(total, CURRENCY) + '</td></tr>';
 
   const mv = minValid();
   return '<div class="sum">' +
@@ -1168,7 +1163,7 @@ function costSummary() {
       (mv ? '<tr><td class="k">Valid until (earliest leg)</td><td>' + dmy(mv) + '</td></tr>' : '') +
     '</table>' +
     '<div class="fhint" style="margin-top:8px">Border of the CN leg is a per-truck rate × trucks on the RU leg. ' +
-      'All amounts are in CNY. Cost per truck is the total ÷ trucks the client buys (RU leg). ' +
+      'All amounts are in CNY. ' +
       'Profit and the client price are set by sales, not here.</div>' +
   '</div>';
 }
