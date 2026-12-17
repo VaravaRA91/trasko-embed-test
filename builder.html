@@ -35,21 +35,21 @@
     ?mock=1         заявка ORD-2720 с двумя офферами; request.create работает на выдуманных данных
     ?mock=nocreate  данные те же, но request.create считается не подключённым — видно выключенную кнопку
 
-  Ожидаемый ответ request.state (до появления §9.16; чтение терпит варианты имён):
+  Ожидаемый ответ request.state (20-specs/gas-contract.md §9.16.2):
     { ok, action: "request.state", readAt,
-      request: { pageId, orderNumber, name, loadingPoint, unloadingPoint, cargoValue, status },
-      borders: ["Alashankou", …],                    // опции поля Gateway / Border
-      people: [{ id, name }, …] | { cn: […], ru: […] },
-      offers: [{ pageId, name, status, border, url,
-                 legs: [{ legType, status }] }] }
+      request: { pageId, number, name, loadingPoint, unloadingPoint, cargoValue },
+      people: [{ id, name }, …],
+      borders: ["Alashankou", …],
+      offers: [{ offerPageId, name, status, border, url,
+                 legs: [{ legType, status, version }] }] }
 
-  Ожидаемый запрос request.create:
+  Запрос request.create (§9.16.3):
     { action: "request.create", token, requestPageId,
       borders: ["Alashankou", …],
       responsible: { cn: "<id | null>", ru: "<id | null>" } }
-  Ожидаемый ответ:
-    { ok, action: "request.create", created: [{ border, offerPageId, name, url }],
-      reused: [{ border, offerPageId, name, url }] }   // reused — граница уже была
+  Ответ (§9.16.3):
+    { ok, action: "request.create", offers: [{ border, offerPageId, url, repeated, legs }] }
+    repeated: false — оффер создан сейчас; true — оффер с этой границей уже был.
 -->
 <style>
   *{box-sizing:border-box}
@@ -186,9 +186,10 @@ const CTX = {
 };
 const MOCK_MODE = CTX.mock ? (CTX.mock === 'nocreate' ? 'nocreate' : '1') : '';
 
-/* Правило ADR-036: пока request.create не описан в 20-specs/gas-contract.md §9.16
-   и GAS не отвечает — кнопка выключена с пояснением. Когда действие выложат — true. */
-const CREATE_ENABLED = false;
+/* Правило ADR-036. GAS выложил request.state и request.create на /exec (версия 31, 17.12.2026)
+   и описал их в 20-specs/gas-contract.md §9.16 — кнопка включена.
+   Если действие снова выключат — вернуть false. */
+const CREATE_ENABLED = true;
 
 /* Ключи localStorage для ответственных — отдельные от черновиков ног и пульта (ADR-055). */
 const LS_CN = 'builder:resp:cn';
@@ -296,25 +297,25 @@ function mockPeople() {
 function mockOffersInit() {
   return [
     {
-      pageId: 'mock-offer-alashankou',
+      offerPageId: 'mock-offer-alashankou',
       name: 'ORD-2720 · FTL via Alashankou',
       status: 'Approved',
       border: 'Alashankou',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-alashankou&token=offer_demo1',
       legs: [
-        { legType: 'CN Leg', status: 'Approved' },
-        { legType: 'RU Leg', status: 'Approved' }
+        { legType: 'CN Leg', status: 'Approved', version: 1 },
+        { legType: 'RU Leg', status: 'Approved', version: 1 }
       ]
     },
     {
-      pageId: 'mock-offer-manzhouli',
+      offerPageId: 'mock-offer-manzhouli',
       name: 'ORD-2720 · FTL via Manzhouli',
       status: 'Draft',
       border: 'Manzhouli',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-manzhouli&token=offer_demo2',
       legs: [
-        { legType: 'CN Leg', status: 'In progress' },
-        { legType: 'RU Leg', status: 'Not started' }
+        { legType: 'CN Leg', status: 'In progress', version: 0 },
+        { legType: 'RU Leg', status: 'Not started', version: 0 }
       ]
     }
   ];
@@ -331,12 +332,11 @@ function mockReply(action, extra) {
       readAt: new Date().toISOString(),
       request: {
         pageId: 'mock-request',
-        orderNumber: 'ORD-2720',
+        number: 'ORD-2720',
         name: 'ORD-2720 · Shanghai → Moscow',
         loadingPoint: 'Shanghai',
         unloadingPoint: 'Moscow',
-        cargoValue: 850000,
-        status: 'New'
+        cargoValue: 850000
       },
       borders: BORDERS_ALL.slice(),
       people: mockPeople(),
@@ -346,26 +346,29 @@ function mockReply(action, extra) {
   if (action === 'request.create') {
     const offers = mockOffers();
     const borders = Array.isArray(extra.borders) ? extra.borders : [];
-    const created = [], reused = [];
+    const reply = [];
     borders.forEach(b => {
       const found = offers.find(o => String(o.border || '').toLowerCase() === String(b).toLowerCase());
-      if (found) { reused.push({ border: b, offerPageId: found.pageId, name: found.name, url: found.url }); return; }
+      if (found) {
+        reply.push({ border: b, offerPageId: found.offerPageId, url: found.url, repeated: true, legs: found.legs });
+        return;
+      }
       const slug = String(b).toLowerCase().replace(/\W/g, '');
       const o = {
-        pageId: 'mock-offer-' + slug,
+        offerPageId: 'mock-offer-' + slug,
         name: 'ORD-2720 · FTL via ' + b,
         status: 'Draft',
         border: b,
         url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-' + slug + '&token=offer_mock_' + slug,
         legs: [
-          { legType: 'CN Leg', status: 'Not started' },
-          { legType: 'RU Leg', status: 'Not started' }
+          { legType: 'CN Leg', status: 'Not started', version: 0 },
+          { legType: 'RU Leg', status: 'Not started', version: 0 }
         ]
       };
       offers.push(o);
-      created.push({ border: b, offerPageId: o.pageId, name: o.name, url: o.url });
+      reply.push({ border: b, offerPageId: o.offerPageId, url: o.url, repeated: false, legs: o.legs });
     });
-    return { ok: true, action: 'request.create', created: created, reused: reused };
+    return { ok: true, action: 'request.create', requestPageId: 'mock-request', offers: reply };
   }
   return { ok: false, code: 'BAD_ACTION', message: 'Unknown action: ' + action };
 }
@@ -408,7 +411,7 @@ function normBorders(raw) {
 function normOffers(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.map(o => ({
-    pageId: o.pageId || o.id || '',
+    pageId: o.offerPageId || o.pageId || o.id || '',
     name: o.name || o.title || '',
     status: o.status || '',
     border: o.border || o.gateway || o.borderCrossing || '',
@@ -488,15 +491,15 @@ async function createOffers() {
   });
   ST.creating = false;
   if (r && r.ok) {
-    const created = Array.isArray(r.created) ? r.created : [];
-    const reused = Array.isArray(r.reused) ? r.reused : [];
-    const createdBorders = created.map(x => x.border || '').filter(Boolean);
-    const reusedBorders = reused.map(x => x.border || '').filter(Boolean);
+    /* §9.16.3: offers: [{border, offerPageId, url, repeated, legs}] */
+    const result = Array.isArray(r.offers) ? r.offers : [];
+    const createdBorders = result.filter(x => x && x.repeated === false).map(x => x.border || '').filter(Boolean);
+    const reusedBorders = result.filter(x => x && x.repeated === true).map(x => x.border || '').filter(Boolean);
     ST.selected = {};
     await reload(true);
     const parts = [];
     if (createdBorders.length) parts.push('Created: ' + createdBorders.join(', ') + '.');
-    else if (!reusedBorders.length && r.createdCount) parts.push('Created offers: ' + r.createdCount + '.');
+    else if (!reusedBorders.length && result.length) parts.push('Done.');
     if (reusedBorders.length) parts.push('Already existed (returned as is): ' + reusedBorders.join(', ') + '.');
     if (!parts.length) parts.push('Done.');
     ST.action = { cls: 'ok', text: parts.join(' ') };
@@ -553,7 +556,8 @@ function render() {
 function renderHeader() {
   const r = ST.request || {};
   const parts = [];
-  if (r.orderNumber && !String(r.name || '').startsWith(r.orderNumber)) parts.push(r.orderNumber);
+  const num = r.number || r.orderNumber || '';
+  if (num && !String(r.name || '').startsWith(num)) parts.push(num);
   if (r.name) parts.push(r.name);
   if (!parts.length) parts.push(ST.loading ? 'reading the request…' : 'no request read yet');
   $('meta').textContent = parts.join(' · ');
