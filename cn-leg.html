@@ -727,7 +727,7 @@ function buildPayload(){
   const qty = S.mode==='ltl' ? 1 : S.trucks.reduce((a,t)=>a + (+t.qty||0), 0);
   const border = borderRate();
   const delivery = deliveryTotal();
-  const cost = delivery + border * qty;        /* Cost — сумма ноги целиком: delivery + border × машины этой ноги */
+  const cost = delivery;                        /* ADR-050: Cost CN-ноги — только доставка, бордер отдельно */
   const parts=[];
   if(String(S.comment||'').trim()) parts.push('delivery: '+String(S.comment).trim());
   if(String(S.bsComment||'').trim()) parts.push('border: '+String(S.bsComment).trim());
@@ -838,8 +838,7 @@ function renderRecorded(){
   const list=a=>a.length?a.map(esc).join('<br>'):'—';
   const tt=(p.estimatedTtLow==null&&p.estimatedTtHigh==null)?'—':
     ([p.estimatedTtLow,p.estimatedTtHigh].filter(x=>x!=null).join('–')+' days');
-  const border=+p.borderServicePerTruck||0, qty=+p.qty||0;
-  const delivery=(p.cost!=null&&qty>0)?(+p.cost - border*qty):null;
+  const delivery=(p.cost!=null)?+p.cost:null;   /* ADR-050: Cost — только доставка */
 
   let html='<div class="done-head"><div class="ico">✓</div><h2>'+esc(locked?'Leg accepted':'Leg submitted')+'</h2>'+
     '<p class="lead">Version '+esc(REM.version)+' · '+dmy(REM.submittedAt)+(p.origin&&p.destination?(' · '+esc(p.origin)+' → '+esc(p.destination)):'')+'</p></div>'+
