@@ -199,6 +199,13 @@
   .sum table.doc tr:first-child td{border-top:0}
   .sum .fhint{padding:0 14px 12px}
 
+  /* кнопки для продаж у подтверждённого оффера (ADR-061) */
+  .tools{border:1px solid var(--line);border-radius:6px;margin-bottom:14px;overflow:hidden}
+  .tools .sum-head{background:var(--brand);color:#fff;font-size:10.5px;font-weight:700;
+    letter-spacing:.08em;text-transform:uppercase;padding:8px 14px}
+  .tools .in{padding:12px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .tools .msg{flex:1;font-size:11.5px;color:var(--muted);min-width:160px}
+
   .qcap{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:7px}
   .quote{border:1px solid var(--line);border-radius:6px;padding:16px 18px;background:#fff}
   .quote .qhead{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid var(--brand);padding-bottom:10px;margin-bottom:12px}
@@ -767,6 +774,226 @@ function push(arr, label, html, isTotal) {
   if (html != null && html !== '') arr.push([label, html, !!isTotal]);
 }
 
+/* ─────────── кнопки для продаж (ADR-061): только у подтверждённого оффера ─────────── */
+function clientRowFilter(legType, label) {
+  if (legType !== 'CN Leg') return true;
+  return ['Fapiao transport', 'Fapiao clearance', 'Agent', 'Border agent'].indexOf(label) < 0;
+}
+function clientBlocks(leg) {
+  return blocksFor(leg).map(b => ({
+    title: b.title,
+    rows: (b.rows || []).filter(r => r && clientRowFilter(leg.legType, r[0]))
+  })).filter(b => b.rows.length);
+}
+function textFromHtml(html) {
+  return String(html == null ? '' : html)
+    .replace(/<br\s*\/?>/gi, '; ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+}
+/* Ð¡Ð¾Ð±Ð¸Ñ€Ð°ÐµÑ‚ ÑÐ¾Ð´ÐµÑ€Ð¶Ð¸Ð¼Ð¾Ðµ Ð´Ð»Ñ ÐºÐ»Ð¸ÐµÐ½Ñ‚Ð°: ÑÐ¿Ð¸ÑÐ¾Ðº ÑÐµÐºÑ†Ð¸Ð¹ {title, rows:[label, html, total]} */
+function clientSections() {
+  const o = ST.offer || {};
+  const sections = [];
+  const head = [];
+  push(head, 'Offer', esc(o.name || o.orderNumber || ''));
+  if (ST.border) push(head, 'Gateway / Border', esc(ST.border));
+  if (minValid()) push(head, 'Valid until', dmy(minValid()));
+  const tt = totalTransitTxt();
+  if (tt) push(head, 'Transit', esc(tt));
+  if (head.length) sections.push({ title: 'Commercial offer', rows: head });
+
+  ST.legs.forEach(leg => {
+    const mode = (leg.mode && leg.mode.length) ? ' — ' + leg.mode.join(' · ') : '';
+    const blocks = clientBlocks(leg);
+    blocks.forEach((b, i) => {
+      sections.push({
+        title: (leg.legType || 'Leg') + mode + (blocks.length > 1 ? ' · ' + b.title : ''),
+        rows: b.rows
+      });
+    });
+  });
+
+  /* ÑÑ Ð»ÑÐ³Ð¸: Included / Not included */
+  const inc = [], exc = [];
+  ST.legs.forEach(l => {
+    const f = l.fields || {};
+    (f.includedServices || []).forEach(s => { if (inc.indexOf(s) < 0) inc.push(s); });
+    (f.excludedServices || []).forEach(s => { if (exc.indexOf(s) < 0) exc.push(s); });
+  });
+  if (inc.length) sections.push({ title: 'Included', rows: inc.map(s => [null, esc(s)]) });
+  if (exc.length) sections.push({ title: 'Not included', rows: exc.map(s => [null, esc(s)]) });
+
+  /* ÑÐ²Ð¾Ð´ÐºÐ° ÑÑÐ¾Ð¸Ð¼Ð¾ÑÑÐ¸ */
+  const cost = costLines().map(l => [l.label, money(l.amount, CURRENCY)]);
+  if (cost.length) {
+    cost.push(['Total cost', money(totalCost(), CURRENCY), true]);
+    sections.push({ title: 'Cost', rows: cost });
+  }
+  return sections;
+}
+
+/* Ð¢Ð°Ð±Ð»Ð¸Ñ†Ð° Ð´Ð»Ñ Word: Ð²ÑÑ ÑÑÐ¸Ð»Ð¸ Ð²Ð½ÑÑÑÐ¸ (Ð·Ð¾Ð½Ñ Word Ð¸Ð³Ð½Ð¾ÑÐ¸ÑÑÐµÑ CSS ÐºÐ»Ð°ÑÑÐ¾Ð²) */
+function clientTableHTML() {
+  const sections = clientSections();
+  const TD  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px"';
+  const TK  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;width:210px;background:#fafafa;color:#4b5563"';
+  const TN  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;text-align:right;white-space:nowrap"';
+  const TNT = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;text-align:right;white-space:nowrap;background:#eef2f8;color:#1f3864"';
+  const TTK = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;width:210px;font-weight:700;background:#eef2f8;color:#1f3864"';
+  const SEC = 'style="border:1px solid #d9d9d7;padding:7px 9px;background:#1f3864;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase"';
+  let body = '';
+  sections.forEach(s => {
+    body += '<tr><td colspan="2" ' + SEC + '>' + esc(s.title) + '</td></tr>';
+    s.rows.forEach(r => {
+      const label = r[0] == null ? '' : r[0];
+      const isTotal = !!r[2];
+      const val = r[1] == null ? '' : r[1];
+      const htmlVal = isTotal ? '<b>' + val + '</b>' : val;
+      if (!label) {
+        body += '<tr><td colspan="2" ' + TD + '>' + htmlVal + '</td></tr>';
+      } else if (r[0] === 'Route' || r[0] === 'Trucks' || r[0] === 'Free time' || r[0] === 'Guarantee' || r[0] === 'Detention' || r[0] === 'Offer' || r[0] === 'Gateway / Border' || r[0] === 'Valid until' || r[0] === 'Transit') {
+        body += '<tr><td ' + (isTotal ? TTK : TK) + '>' + esc(label) + '</td><td ' + TD + '>' + htmlVal + '</td></tr>';
+      } else {
+        body += '<tr><td ' + (isTotal ? TTK : TK) + '>' + esc(label) + '</td><td ' + (isTotal ? TNT : TN) + '>' + htmlVal + '</td></tr>';
+      }
+    });
+  });
+  return '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%;max-width:760px">' + body + '</table>';
+}
+
+/* Ð¢Ðµ Ð¶Ðµ Ð´Ð°Ð½Ð½ÑÐµ ÑÐµÐºÑÑÐ¾Ð¼: Ð°Ð±Ð·Ð°Ñ†Ð°Ð¼Ð¸, Ð±ÐµÐ· Ð»Ð¸ÑÐ½Ð¸Ñ Ð´Ð»Ñ ÐºÐ»Ð¸ÐµÐ½ÑÐ°. */
+function clientText() {
+  const o = ST.offer || {};
+  const out = [];
+  const head = ['Commercial offer: ' + (o.name || o.orderNumber || '')];
+  if (ST.border) head.push('Gateway / Border: ' + ST.border);
+  if (minValid()) head.push('Valid until: ' + dmy(minValid()));
+  const tt = totalTransitTxt();
+  if (tt) head.push('Transit: ' + tt);
+  out.push(head.join('\n'));
+  ST.legs.forEach(leg => {
+    const mode = (leg.mode && leg.mode.length) ? ' — ' + leg.mode.join(' · ') : '';
+    const blocks = clientBlocks(leg);
+    blocks.forEach(b => {
+      const lines = [(leg.legType || 'Leg') + mode + (blocks.length > 1 ? ' · ' + b.title : '')];
+      b.rows.forEach(r => {
+        const val = textFromHtml(r[1]);
+        if (!val) return;
+        const label = r[0] == null ? '' : r[0];
+        lines.push(label ? label + ': ' + val : '- ' + val);
+      });
+      out.push(lines.join('\n'));
+    });
+  });
+  const inc = [], exc = [];
+  ST.legs.forEach(l => {
+    const f = l.fields || {};
+    (f.includedServices || []).forEach(s => { if (inc.indexOf(s) < 0) inc.push(s); });
+    (f.excludedServices || []).forEach(s => { if (exc.indexOf(s) < 0) exc.push(s); });
+  });
+  if (inc.length) out.push('Included:\n' + inc.map(s => '- ' + s).join('\n'));
+  if (exc.length) out.push('Not included:\n' + exc.map(s => '- ' + s).join('\n'));
+  const cost = costLines();
+  if (cost.length) {
+    const lines = cost.map(l => l.label + ': ' + money(l.amount, CURRENCY));
+    lines.push('Total cost: ' + money(totalCost(), CURRENCY));
+    out.push(lines.join('\n'));
+  }
+  return out.join('\n\n');
+}
+
+function clearCurrentSelection() {
+  try { const sel = window.getSelection(); if (sel) sel.removeAllRanges(); } catch (e) {}
+}
+/* ÐšÐ¾Ð¿Ð¸Ñ Ñ Ð² Ð±ÑÑÐµÑ Ð¸ HTML (ÑÐ·Ð±Ð¸ÑÐ°ÐµÑÑÑ Ð² Word ÑÐ°Ð±Ð»Ð¸ÑÐµÐ¹), Ð¸ ÑÐµÐºÑÑ. */
+function copyRich(html, text, done) {
+  const fallback = () => {
+    const holder = document.createElement('div');
+    holder.style.position = 'fixed';
+    holder.style.left = '-99999px';
+    holder.style.top = '0';
+    holder.innerHTML = html;
+    document.body.appendChild(holder);
+    let ok = false;
+    try {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(holder);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      ok = document.execCommand('copy');
+      sel.removeAllRanges();
+    } catch (e) { ok = false; }
+    holder.remove();
+    if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => done(true)).catch(() => done(false));
+      return;
+    }
+    done(ok);
+  };
+  if (navigator.clipboard && window.ClipboardItem) {
+    try {
+      const item = new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([text], { type: 'text/plain' })
+      });
+      navigator.clipboard.write([item]).then(() => done(true)).catch(fallback);
+      return;
+    } catch (e) { /* fallback */ }
+  }
+  fallback();
+}
+function copyPlain(text, done) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => done(true)).catch(() => fallbackPlain(text, done));
+    return;
+  }
+  fallbackPlain(text, done);
+}
+function fallbackPlain(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed'; ta.style.left = '-99999px';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove();
+  clearCurrentSelection();
+  done(ok);
+}
+function setCopyMsg(text, bad) {
+  const m = document.getElementById('copyMsg'); if (!m) return;
+  m.textContent = text;
+  m.style.color = bad ? '#8a3b3b' : '';
+}
+function salesToolsHTML() {
+  if (!isOfferConfirmed()) return '';
+  return '<div class="tools">' +
+    '<div class="sum-head">For sales · letter to the client</div>' +
+    '<div class="in">' +
+      '<button class="btn primary" id="copyClientBtn">Copy for client</button>' +
+      '<button class="btn ghost" id="copyTextClientBtn">Copy as text for client</button>' +
+      '<button class="btn ghost" id="makeWordBtn" disabled title="Not connected yet — letterhead Word comes later (F5-3)">Make Word on letterhead</button>' +
+      '<div class="msg" id="copyMsg"></div>' +
+    '</div>' +
+  '</div>';
+}
+function bindSalesTools() {
+  const b1 = $('copyClientBtn');
+  if (b1) b1.onclick = () => {
+    const html = clientTableHTML();
+    const text = clientText();
+    copyRich(html, text, ok => setCopyMsg(ok ? 'Copied table for client — paste into Word.' : 'Copy failed — select the page and copy manually.', !ok));
+  };
+  const b2 = $('copyTextClientBtn');
+  if (b2) b2.onclick = () => {
+    copyPlain(clientText(), ok => setCopyMsg(ok ? 'Copied text for client.' : 'Copy failed — select the page and copy manually.', !ok));
+  };
+}
+
 /* ─────────── экран Legs ─────────── */
 function stepLegs() {
   return '<div class="cardhead">' +
@@ -776,6 +1003,7 @@ function stepLegs() {
       '</div>' +
     '</div>' +
     stripHTML() +
+    salesToolsHTML() +
     legsBody();
 }
 function stripHTML() {
@@ -1024,6 +1252,7 @@ function renderStage() {
   sec.innerHTML = stepLegs();
   const r = $('refreshBtn'); if (r) r.onclick = () => reload();
   const t = $('retryBtn'); if (t) t.onclick = () => reload();
+  bindSalesTools();
 }
 
 $('confirmBtn').onclick = confirmOffer;
