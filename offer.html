@@ -876,31 +876,12 @@ function stepLegs() {
     (ST.creating ? 'Creating…' : 'FTL standard') + '</button>';
   const refreshBtn = '<button class="btn ghost" id="refreshBtn"' + (ST.creating ? ' disabled' : '') + '>Refresh</button>';
 
-  const hints = [];
-  if (!ST.loading && !ST.error) {
-    if (!ST.border) {
-      hints.push('Choose the border crossing first. The CN leg ends at the border and the RU leg starts from it: ' +
-        'two different borders give two numbers that do not add up. Until then FTL standard stays off.');
-    } else if (borderLocked()) {
-      hints.push('The border crossing (' + (ST.border || '—') + ') is fixed ' +
-        (offerBorder() ? 'on the offer' : 'by the legs already created') +
-        ' — the panel only shows it. To change it, new legs are needed (Reopen).');
-    }
-    hints.push(allExist
-      ? 'Both legs of the standard are already in the offer — there is nothing to create. A leg is never created twice: a change goes through Reopen (next version).'
-      : 'Creates only the legs that are missing: CN Leg = In China delivery + Border service, RU Leg = Road - FTL.');
-  }
-  const hintHTML = hints.length
-    ? '<div class="fhint" style="margin:-8px 0 14px">' + hints.map(h => '<div>' + esc(h) + '</div>').join('') + '</div>'
-    : '';
-
   return '<div class="cardhead">' +
       '<div><h2>Legs</h2>' +
         '<p class="lead">What the logists wrote in their legs, read-only. When both legs are submitted, confirm the offer below.</p>' +
       '</div>' +
       '<div class="act">' + borderControl() + createBtn + refreshBtn + '</div>' +
     '</div>' +
-    hintHTML +
     stripHTML() +
     legsBody();
 }
