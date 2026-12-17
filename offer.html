@@ -158,6 +158,16 @@
   .spin{width:22px;height:22px;border-radius:50%;border:2px solid #e3e8f0;border-top-color:#2383e2;
     margin:0 auto 12px;animation:sp .8s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
+  /* крутилка ожидания ответа сервера — всегда по центру окна */
+  .busy{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.72)}
+  .busy.on{display:flex}
+  .busy-box{display:flex;flex-direction:column;align-items:center;gap:10px;
+    font-size:12.5px;color:var(--brand)}
+  .spinner{width:32px;height:32px;border-radius:50%;
+    border:3px solid rgba(31,56,100,.18);border-top-color:var(--brand);
+    animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
 
   .fline{display:flex;align-items:flex-start;gap:14px;padding:10px 0;border-bottom:1px solid #f4f4f2}
   .fline:last-child{border-bottom:0}
@@ -234,6 +244,13 @@
     <div class="card" id="stage">
       <section data-id="legs"></section>
     </div>
+  </div>
+</div>
+
+<div class="busy" id="busy" aria-hidden="true">
+  <div class="busy-box">
+    <div class="spinner"></div>
+    <div id="busyText">Loading…</div>
   </div>
 </div>
 
@@ -360,7 +377,20 @@ const ST = {
 /* ══════════════════════════════════════════════════════════════════
    3. Канал: один POST, JSON строкой, Content-Type text/plain (ADR-034)
    ══════════════════════════════════════════════════════════════════ */
+/* Крутилка на время любого запроса к серверу: по центру окна, убирается после ответа. */
+function showBusy(text) {
+  const b = document.getElementById('busy'); if (!b) return;
+  const t = document.getElementById('busyText'); if (t) t.textContent = text || 'Loading…';
+  b.classList.add('on');
+}
+function hideBusy() {
+  const b = document.getElementById('busy'); if (b) b.classList.remove('on');
+}
 async function apiCall(action, extra) {
+  showBusy();
+  try { return await apiCallRaw(action, extra); } finally { hideBusy(); }
+}
+async function apiCallRaw(action, extra) {
   if (MOCK_MODE) return mockCall(action, extra);
 
   const body = Object.assign({ action: action, token: CTX.token, offerPageId: CTX.pageId }, extra || {});
