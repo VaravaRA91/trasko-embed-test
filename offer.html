@@ -613,6 +613,20 @@ function minValid() {
   const d = legDates().map(x => String(x.date).slice(0, 10)).sort();
   return d.length ? d[0] : '';
 }
+/* Общий транзит оффера (ADR-052): сумма low и сумма high по всем ногам.
+   Нога без транзита не учитывается. Формат — как в ttTxt. */
+function totalTransitTxt() {
+  let low = 0, high = 0, hasLow = false, hasHigh = false;
+  ST.legs.forEach(l => {
+    const f = l.fields || {};
+    if (isNum(f.estimatedTtLow)) { low += +f.estimatedTtLow; hasLow = true; }
+    if (isNum(f.estimatedTtHigh)) { high += +f.estimatedTtHigh; hasHigh = true; }
+  });
+  if (hasLow && hasHigh) return fmt(low) + '–' + fmt(high) + ' days';
+  if (hasLow) return 'from ' + fmt(low) + ' days';
+  if (hasHigh) return 'up to ' + fmt(high) + ' days';
+  return '';
+}
 function servicesMerged() {}
 
 /* ══════════════════════════════════════════════════════════════════
@@ -1157,14 +1171,13 @@ function costSummary() {
   const totalRows = '<tr class="total"><td>Total cost</td><td class="n">' + money(total, CURRENCY) + '</td></tr>';
 
   const mv = minValid();
+  const tt = totalTransitTxt();
   return '<div class="sum">' +
     '<div class="sum-head">Offer cost</div>' +
     '<table class="doc">' + rows + totalRows +
       (mv ? '<tr><td class="k">Valid until (earliest leg)</td><td>' + dmy(mv) + '</td></tr>' : '') +
+      (tt ? '<tr><td class="k">Transit</td><td>' + esc(tt) + '</td></tr>' : '') +
     '</table>' +
-    '<div class="fhint" style="margin-top:8px">Border of the CN leg is a per-truck rate × trucks on the RU leg. ' +
-      'All amounts are in CNY. ' +
-      'Profit and the client price are set by sales, not here.</div>' +
   '</div>';
 }
 
