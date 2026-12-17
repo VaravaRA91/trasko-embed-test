@@ -8,8 +8,9 @@
   Пульт ревьювера оффера (ADR-036, ADR-038, ADR-046). Оболочка на внешней статике, разговор с Apps Script
   один: POST, Content-Type text/plain, JSON строкой внутри (ADR-034).
 
-  Срез 17–18.12.2026 (ADR-046): один экран Legs — карточки ног, сводка себестоимости в юанях
-  и одна кнопка «Confirm offer». Шаги Terms и Hand off убраны: продажи и КП отложены.
+  Срез 17–18.12.2026 (ADR-046, ADR-056): один экран Legs — сводка стоимости в юанях, карточки ног
+  и одна кнопка «Confirm offer». Шаги Terms и Hand off убраны. Переход и ноги создаются в конструкторе
+  заявки (builder.html, ADR-054), поэтому в пульте нет выбора перехода и кнопки FTL standard.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -26,8 +27,7 @@
     ?mock=partial      CN Submitted, RU In progress: кнопка выключена, написано, кого ждём
     ?mock=noconfirm    обе Submitted, но offer.confirm ещё не подключён: выключена с пояснением (ADR-036)
     ?mock=confirmerror обе Submitted, сервер отказывает: видно сообщение об отказе и ничего не записано
-    ?mock=empty        ног нет и перехода нет: видно требование выбрать переход, дальше кнопка работает
-    ?mock=borderlocked CN-нога уже зафиксировала переход: другой переход получает отказ BORDER_LOCKED
+    ?mock=empty        ног нет: видно сообщение, что ноги создаются в конструкторе заявки
     ?mock=error        канал отвечает ошибкой: как выглядит понятный текст вместо пустого экрана
 -->
 <style>
@@ -174,6 +174,10 @@
   .btn.primary:disabled{background:#e3e3e1;color:#9b9a97;cursor:not-allowed}
   .btn.ghost{background:#fff;border:1px solid rgba(55,53,47,.16);color:#37352f}
   .btn.ghost:disabled{color:#c0bfbc;cursor:not-allowed}
+  .iconbtn{border:1px solid rgba(55,53,47,.16);background:#fff;color:#5f5e5b;border-radius:5px;
+    width:24px;height:24px;line-height:1;padding:0;margin-left:6px;font-size:14px;cursor:pointer;vertical-align:middle}
+  .iconbtn:hover:not(:disabled){color:var(--brand);border-color:#c7d2e4}
+  .iconbtn:disabled{color:#c0bfbc;cursor:not-allowed}
 
   .hidden{display:none !important}
 
@@ -258,7 +262,7 @@ const CTX = {
   mock:   (Q.get('mock') || '').trim(),
   api:    apiFromUrl || GAS_ENDPOINT
 };
-const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'borderlocked', 'error',
+const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error',
   'partial', 'noconfirm', 'confirmerror'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
 
@@ -270,18 +274,8 @@ const CURRENCY = 'CNY';
    если действие снова выключат или оно перестанет отвечать — вернуть false. */
 const CONFIRM_ENABLED = true;
 
-/* Пресет «FTL standard» из 20-specs/process.md, шаг 2. Меняется только новым ADR. */
-const PRESET = [
-  { legType: 'CN Leg', mode: ['In China delivery', 'Border service'] },
-  { legType: 'RU Leg', mode: ['Road - FTL'] }
-];
-
-/* Переход (ADR-039) — одна точка выбора на весь оффер.
-   Поле на оффере называется `Gateway / Border`, в контракте — `border` (ADR-039, уточнение 3).
-   Значение — одно название, китайская сторона: пары вида `Alashankou / Dostyk` не используем
-   (решение владельца 10.12.2026). Список повторяет опции поля; менять — одной правкой здесь. */
-const BORDERS = ['Manzhouli', 'Heihe', 'Suifenhe', 'Tongjiang', 'Dongning', 'Horgos',
-  'Alashankou', 'Baktu', 'Jimunai', 'Dulata', 'Eren-hoto'];
+/* Переход оффера больше не выбирается в пульте (ADR-056): он приходит с оффера и виден в названии
+   «ORD-… · FTL via …». Список переходов и создание ног живут в конструкторе заявки (builder.html). */
 
 
 /* Подписи полей — имена свойств ноги (20-specs/gas-contract.md §9.12.4) */
@@ -352,7 +346,6 @@ function isOfferConfirmed() {
    ══════════════════════════════════════════════════════════════════ */
 const ST = {
   loading: false,
-  creating: false,
   confirming: false,
   error: null,        /* ошибка чтения offer.state */
   action: null,       /* сообщение об успешном действии */
@@ -360,8 +353,7 @@ const ST = {
   offer: null,
   legs: [],
   readAt: null,
-  border: '',        /* переход оффера одной строкой (ADR-039) */
-  borderSource: '',  /* '' — не выбран · 'reviewer' — выбрал здесь · 'offer' — стоит на оффере · 'server' — так сказал отказ BORDER_LOCKED */
+  border: '',        /* переход оффера одной строкой (ADR-039): только показ, выбора нет (ADR-056) */
   confirmed: false   /* подтверждение прошло в этой сессии */
 };
 
@@ -401,14 +393,13 @@ async function apiCall(action, extra) {
 }
 
 /* ── подставной ответ: без сервера, чтобы картинку было видно ── */
-const MOCK = { legs: null, borderWritten: null, confirmed: false };
+const MOCK = { legs: null, confirmed: false };
 function mockCall(action, extra) {
   return new Promise(resolve => setTimeout(() => resolve(mockReply(action, extra)), 320));
 }
 /* Переход оффера в подставных данных: после создания ног он записан на оффер (ADR-039) */
 function mockOfferBorder() {
-  if (MOCK.borderWritten) return MOCK.borderWritten;
-  if (MOCK_MODE === 'empty' || MOCK_MODE === 'borderlocked') return null;
+  if (MOCK_MODE === 'empty') return null;
   return 'Alashankou';
 }
 function mockOfferStatus() {
@@ -454,38 +445,6 @@ function mockReply(action, extra) {
     return { ok: true, action: 'offer.confirm', repeated: false, confirmed: true,
       offerStatus: 'Approved', orderStatus: 'Quotation is ready' };
   }
-  if (action === 'offer.legs.create') {
-    const legs = mockLegs();
-    /* в этом режиме переход уже зафиксирован созданной раньше ногой: другой переход — отказ */
-    if (MOCK_MODE === 'borderlocked') {
-      const fixed = legs.map(legBorder).filter(Boolean)[0] || 'Alashankou';
-      if (bnorm(extra.border) !== bnorm(fixed)) {
-        return { ok: false, code: 'BORDER_LOCKED', currentBorder: fixed,
-          message: 'The border crossing is already fixed by the leg created earlier (' + fixed + ').' };
-      }
-    }
-    const created = [];
-    (extra.legs || []).forEach(spec => {
-      if (legs.some(l => l.legType === spec.legType)) return;
-      const leg = {
-        legType: spec.legType, pageId: 'mock-' + spec.legType.toLowerCase().replace(/\W/g, ''),
-        name: spec.legType + ' · ORD-2626', mode: spec.mode.slice(),
-        status: 'Not started', version: 0, submittedAt: null, url: null,
-        fields: Object.assign(emptyFields(), mockRoute(spec.legType, extra.border))
-      };
-      legs.push(leg); created.push(leg);
-    });
-    MOCK.legs = legs;
-    if (extra.border) MOCK.borderWritten = extra.border;
-    return {
-      ok: true, action: 'offer.legs.create', offerPageId: 'mock-offer',
-      offerVersion: extra.offerVersion, repeated: false, createdCount: created.length,
-      legs: legs.map(l => ({
-        legType: l.legType, pageId: l.pageId, created: created.indexOf(l) >= 0,
-        tokenIssued: created.indexOf(l) >= 0, status: l.status, url: null
-      }))
-    };
-  }
   return { ok: false, code: 'BAD_ACTION', message: 'Неизвестное действие: ' + action };
 }
 function emptyFields() {
@@ -493,12 +452,6 @@ function emptyFields() {
   FIELDS.forEach(k => { f[k] = null; });
   f.vehicleTypes = []; f.includedServices = []; f.excludedServices = [];
   return f;
-}
-/* GAS пишет переход в ноги: китайской — как точку назначения, российской — как точку отправления */
-function mockRoute(legType, border) {
-  if (!border) return {};
-  if (legType === 'RU Leg') return { origin: border };
-  return { destination: border };
 }
 function mockLegs() {
   if (MOCK.legs) return MOCK.legs;
@@ -519,9 +472,6 @@ function buildMockLegs() {
   const ru = { legType: 'RU Leg', pageId: 'mock-ru', name: 'ORD-2626 · RU leg',
     mode: ['Road - FTL'], status: 'In progress', version: 0,
     submittedAt: null, url: null, fields: Object.assign(emptyFields(), ruCommon) };
-
-  /* CN-нога уже создана и зафиксировала переход, RU-ноги ещё нет — отсюда и отказ BORDER_LOCKED */
-  if (MOCK_MODE === 'borderlocked') return [cn];
 
   if (['submitted', 'approved', 'noconfirm', 'confirmerror', 'partial'].indexOf(MOCK_MODE) >= 0) {
     cn.status = MOCK_MODE === 'approved' ? 'Approved' : 'Submitted';
@@ -573,7 +523,6 @@ const offerBorder = () => {
   const o = ST.offer || {};
   return String(o.border || o.borderCrossing || o.border_crossing || '').trim();
 };
-const borderLocked = () => ST.borderSource === 'offer' || ST.borderSource === 'server';
 /* через какую границу посчитана нога: у китайской это Destination, у российской — Origin */
 function legBorder(leg) {
   const f = (leg && leg.fields) || {};
@@ -643,75 +592,11 @@ async function reload(keepMessage) {
     ST.legs = Array.isArray(r.legs) ? r.legs : [];
     ST.readAt = r.readAt || null;
     ST.error = null;
-    /* переход пришёл с оффера — он главнее всего, что было на экране */
-    const ob = offerBorder();
-    if (ob) { ST.border = ob; ST.borderSource = ST.borderSource === 'server' ? 'server' : 'offer'; }
-    else if (ST.borderSource === 'offer') { ST.border = ''; ST.borderSource = ''; }
+    /* переход пришёл с оффера — только показываем (ADR-056) */
+    ST.border = offerBorder();
   } else {
     ST.error = r || { ok: false, code: 'INTERNAL', message: 'No answer from the channel.' };
   }
-  render();
-}
-
-async function createLegs() {
-  if (ST.creating || !ST.offer) return;
-  /* без выбранного перехода ноги родятся с разными границами — не отправляем */
-  if (!ST.border) {
-    ST.action = null;
-    ST.actionError = { cls: 'warn', code: 'BORDER_REQUIRED', text: 'Choose the border crossing first: without it the two legs can be counted through different borders.' };
-    render();
-    return;
-  }
-  ST.creating = true; ST.action = null; ST.actionError = null;
-  render();
-  const ver = (ST.offer.version && ST.offer.version > 0) ? ST.offer.version : 1;
-  const r = await apiCall('offer.legs.create', { offerVersion: ver, border: ST.border, legs: PRESET });
-  ST.creating = false;
-
-  if (r && r.ok) {
-    let msg;
-    if (r.repeated) {
-      msg = { cls: 'warn', text: 'Nothing was created: this click repeated the previous one (offer version ' +
-        r.offerVersion + '). The legs below already exist.' };
-    } else if (r.createdCount > 0) {
-      msg = { cls: 'ok', text: 'Created ' + r.createdCount + ' leg(s) in offer version ' + r.offerVersion +
-        '. Each new leg got its own shell.' };
-    } else {
-      msg = { cls: 'warn', text: 'Nothing was created: every leg of this standard already exists in the offer. ' +
-        'A leg is never created twice.' };
-    }
-    await reload(true);
-    ST.action = msg;
-    render();
-    return;
-  }
-
-  if (r && r.code === 'VERSION_CONFLICT') {
-    const msg = { cls: 'warn', text: 'The panel sent offer version ' + ver + ', but the offer already created legs in version ' +
-      (r.currentOfferVersion != null ? r.currentOfferVersion : '?') + '. Nothing was created.' };
-    await reload(true);
-    ST.actionError = msg;
-    render();
-    return;
-  }
-  if (r && r.code === 'BORDER_LOCKED') {
-    /* ноги уже созданы и зафиксировали переход: меняем только через Reopen, то есть новыми ногами */
-    const fixed = String((r.currentBorder || r.border || '') || '').trim();
-    if (fixed) ST.border = fixed;
-    ST.borderSource = 'server';
-    await reload(true);
-    ST.actionError = {
-      cls: 'bad', code: 'BORDER_LOCKED',
-      text: 'The border crossing is already fixed by the legs created earlier' + (ST.border ? ' — ' + ST.border : '') +
-        '. The panel cannot change it: a different border needs new legs (Reopen). Nothing was created.'
-    };
-    render();
-    return;
-  }
-  ST.actionError = {
-    cls: 'bad', code: (r && r.code) || 'INTERNAL',
-    text: (r && r.message) || 'The server did not answer.'
-  };
   render();
 }
 
@@ -724,7 +609,6 @@ function confirmConnected() {
 function confirmReadiness() {
   if (ST.loading) return { ok: false, msg: 'Reading the offer…' };
   if (ST.error) return { ok: false, msg: 'The channel did not give the legs — see the text above.' };
-  if (ST.creating) return { ok: false, msg: 'Creating legs…' };
   if (ST.confirming) return { ok: false, msg: 'Confirming the offer…' };
   if (isOfferConfirmed()) return { ok: false, msg: 'This offer is already confirmed — nothing more to do in the panel.' };
   const waiting = [];
@@ -812,6 +696,10 @@ function renderHeader() {
   /* в названии оффера номер заявки уже есть — второй раз не пишем */
   if (o.orderNumber && !String(o.name || '').startsWith(o.orderNumber)) parts.push(o.orderNumber);
   if (o.name) parts.push(o.name);
+  /* переход виден в подзаголовке «ORD-… · FTL via …» (ADR-056); если в названии его нет — дописываем */
+  if (ST.border && String(o.name || '').toLowerCase().indexOf(String(ST.border).toLowerCase()) < 0) {
+    parts.push('FTL via ' + ST.border);
+  }
   if (!parts.length) parts.push(ST.loading ? 'reading the offer…' : 'no offer read yet');
   $('meta').textContent = parts.join(' · ');
 
@@ -849,38 +737,13 @@ function push(arr, label, html, isTotal) {
   if (html != null && html !== '') arr.push([label, html, !!isTotal]);
 }
 
-/* ─────────── шаг 1: ноги ─────────── */
-function borderControl() {
-  const locked = borderLocked();
-  const val = ST.border || '';
-  const known = BORDERS.some(b => bnorm(b) === bnorm(val));
-  const opts = (val && !known ? '<option value="' + esc(val) + '" selected>' + esc(val) + '</option>' : '') +
-    BORDERS.map(b => '<option value="' + esc(b) + '"' + (bnorm(b) === bnorm(val) ? ' selected' : '') + '>' + esc(b) + '</option>').join('');
-  const title = locked
-    ? (offerBorder() ? 'Chosen on the offer — the panel only shows it'
-                     : 'Fixed by the legs already created — the panel only shows it')
-    : 'The border crossing this offer is counted through';
-  return '<div class="bordsel">' +
-    '<label for="borderSel">Gateway / Border' + (locked ? '' : ' <span class="req">*</span>') + '</label>' +
-    '<select id="borderSel"' + (locked ? ' disabled' : '') + ' title="' + esc(title) + '">' +
-      (val ? '' : '<option value="">— ' + (locked ? 'not set' : 'choose') + ' —</option>') +
-      opts +
-    '</select></div>';
-}
-
+/* ─────────── экран Legs ─────────── */
 function stepLegs() {
-  const allExist = PRESET.every(p => ST.legs.some(l => l.legType === p.legType));
-  const createBtn = '<button class="btn primary" id="createBtn"' +
-    (allExist || ST.creating || ST.loading || !!ST.error || !ST.border ? ' disabled' : '') +
-    (!ST.border ? ' title="Choose the border crossing first"' : '') + '>' +
-    (ST.creating ? 'Creating…' : 'FTL standard') + '</button>';
-  const refreshBtn = '<button class="btn ghost" id="refreshBtn"' + (ST.creating ? ' disabled' : '') + '>Refresh</button>';
-
   return '<div class="cardhead">' +
-      '<div><h2>Legs</h2>' +
+      '<div><h2>Legs <button class="iconbtn" id="refreshBtn" title="Refresh — re-read the offer and its legs"' +
+        (ST.loading || ST.confirming ? ' disabled' : '') + ' aria-label="Refresh">↻</button></h2>' +
         '<p class="lead">What the logists wrote in their legs, read-only. When both legs are submitted, confirm the offer below.</p>' +
       '</div>' +
-      '<div class="act">' + borderControl() + createBtn + refreshBtn + '</div>' +
     '</div>' +
     stripHTML() +
     legsBody();
@@ -924,9 +787,9 @@ function loadingBlock() {
 function emptyBlock() {
   return '<div class="state">' +
     '<div class="state-h">No legs in this offer yet</div>' +
-    '<div class="state-p">Choose the border crossing, then press <b>FTL standard</b> above. Two legs appear: ' +
+    '<div class="state-p">Legs are created in the request builder together with the offer: ' +
       '<b>CN Leg</b> — <i>In China delivery</i> + <i>Border service</i>, <b>RU Leg</b> — <i>Road - FTL</i>. ' +
-      'The server creates them and puts a shell into each leg.</div></div>';
+      'Press ↻ to re-read the offer once they appear.</div></div>';
 }
 function hintFor(code) {
   switch (code) {
@@ -1129,15 +992,8 @@ function costSummary() {
 function renderStage() {
   const sec = document.querySelector('#stage section[data-id="legs"]');
   sec.innerHTML = stepLegs();
-  const c = $('createBtn'); if (c) c.onclick = createLegs;
-  const bs = $('borderSel');
-  if (bs && !bs.disabled) bs.onchange = () => {
-    ST.border = bs.value;
-    ST.borderSource = bs.value ? 'reviewer' : '';
-    render();
-  };
-  const r = $('refreshBtn'); if (r) r.onclick = reload;
-  const t = $('retryBtn'); if (t) t.onclick = reload;
+  const r = $('refreshBtn'); if (r) r.onclick = () => reload();
+  const t = $('retryBtn'); if (t) t.onclick = () => reload();
 }
 
 $('confirmBtn').onclick = confirmOffer;
