@@ -320,7 +320,6 @@ function defaults(){
     comment:'',
     trucks:[{type:'',qty:'',cost:''}],
     freeChina:'', freeCustoms:'', freeUnloading:'', waitRate:'',
-    guaranteeTariff:'',   /* Guarantee tariff, % — процент от стоимости груза; сумму считает GAS (ADR-046) */
     svc:SVC_RU.map(s=>({name:s.name,on:null,kind:s.kind||null,numLabel:s.numLabel||null,placeholder:s.placeholder||null,num:'',rate:'',rateLabel:s.rate?s.rate.label:null,rateType:s.rate?s.rate.type:null,ratePlaceholder:s.rate?s.rate.placeholder:null})),
     savedAt:null
   };
@@ -485,11 +484,7 @@ function stepFree(){
 function stepSvc(){
   return '<h2>Services</h2>'+
   '<p class="lead">What is included in the rate and what is not — every line needs an answer.</p>'+
-    '<div id="svc"></div>'+
-    '<div class="divider"></div>'+
-    '<div class="f"><label>Guarantee tariff, %</label>'+
-      '<input id="guaranteeTariff" type="number" min="0" step="0.01" placeholder="e.g. 0.1">'+
-      '<div class="fhint" id="guarHint"></div></div>';
+    '<div id="svc"></div>';
 }
 
 function stepReview(){
@@ -507,7 +502,7 @@ function renderStage(){
   bindFields();
   if(id==='rate') renderTrucks();
   if(id==='free') renderWaitSum();
-  if(id==='svc'){ renderServices(); paintGuarHint(); }
+  if(id==='svc') renderServices();
   if(id==='review'){ renderPreview(); }
   validate();
 }
@@ -516,16 +511,11 @@ function renderStage(){
 function bindFields(){
   const pairs=[['origin','origin'],['dest','dest'],['customsClearance','customsClearance'],['ttMin','ttMin'],['ttMax','ttMax'],
     ['valid','valid'],['comment','comment'],['freeChina','freeChina'],['freeCustoms','freeCustoms'],
-    ['freeUnloading','freeUnloading'],['waitRate','waitRate'],['guaranteeTariff','guaranteeTariff']];
+    ['freeUnloading','freeUnloading'],['waitRate','waitRate']];
   pairs.forEach(([id,key])=>{
     const el=$(id); if(!el) return;
     el.value = S[key]==null?'':S[key];
-    el.oninput = el.onchange = () => {
-      S[key]=el.value;
-      if(key==='dest') syncCustoms();
-      if(key==='guaranteeTariff') paintGuarHint();
-      save(); afterEdit();
-    };
+    el.oninput = el.onchange = () => { S[key]=el.value; if(key==='dest') syncCustoms(); save(); afterEdit(); };
   });
   const same=$('customsSame'), cc=$('customsClearance');
   if(same && cc){
@@ -547,15 +537,7 @@ function bindFields(){
 function afterEdit(){
   renderWaitSum(); validate();
 }
-/* Пояснение под полем «Guarantee tariff, %»: сумму гарантии считает сервер на Submit.
-   Нет стоимости груза в заявке — предупреждаем, сумму не выдумываем. */
-function guarHint(){
-  const t=(+S.guaranteeTariff>0)?(+S.guaranteeTariff):0;
-  if(!LEG.cargoValue) return '<span style="color:#b7791f">Cargo value is not in the request, so the amount cannot be shown. The guarantee amount is calculated on the server on submit: cargo value × tariff / 100.</span>';
-  if(!t) return 'The guarantee amount is calculated on the server on submit: cargo value × tariff / 100.';
-  return 'The guarantee amount is calculated on the server on submit: '+fmt(LEG.cargoValue)+' '+CUR+' × '+t+'% / 100 = '+fmt(LEG.cargoValue*t/100)+' '+CUR+' (shown for reference, the server does the math).';
-}
-function paintGuarHint(){ const h=$('guarHint'); if(h) h.innerHTML=guarHint(); }
+
 /* если включён чекбокс — таможня равна городу из To */
 function syncCustoms(){
   if(!S.customsSame) return;
@@ -730,7 +712,6 @@ function rows(){
   }
 
   if(sv.inc.length || sv.exc.length) out.push(['__svc__', {inc:sv.inc, exc:sv.exc}]);
-  if(S.guaranteeTariff!=='') out.push(['Guarantee tariff, %', esc(S.guaranteeTariff)+'% of cargo value — the amount is calculated on the server']);
   return out;
 }
 /* две колонки: включено слева, не включено справа */
@@ -903,7 +884,6 @@ function renderRecorded(sentNow){
       roRow('Freight total',roMoney(p.cost),true)+
       '<tr class="sec"><td colspan="2">Price &amp; validity</td></tr>'+
       roRow('Rate valid until',p.rateValidUntil?dmy(p.rateValidUntil):'—')+
-      (p.guaranteeTariff!=null?roRow('Guarantee tariff, %',esc(p.guaranteeTariff)+'% of cargo value'):'')+
       roRow('Selected agent',roVal(p.selectedAgent))+
       '<tr class="sec"><td colspan="2">Free time &amp; detention</td></tr>'+
       roRow('Free time — in China',roVal(p.freeTimeChina))+
@@ -954,6 +934,15 @@ function numOrNull(v){
 }
 function txtOrNull(v){ const s=String(v==null?'':v).trim(); return s?s:null; }
 
+/* Процент гарантии для payload берём из строки услуги «Customs Transit Guarantee fee»
+   («Tariff, % of cargo value»). Не заполнено — null. Сумму гарантии считает GAS (ADR-046). */
+function guaranteeTariffPct(){
+  const row=S.svc.filter(s=>s.rateType==='percent')[0];
+  if(!row || row.on===true) return null;
+  const n=+row.rate;
+  return (row.rate!=='' && row.rate!=null && !isNaN(n) && n>0) ? n : null;
+}
+
 function buildPayload(){
   const qty=totalTrucks();
   const uniq=a=>a.filter((x,i)=>a.indexOf(x)===i);
@@ -983,9 +972,10 @@ function buildPayload(){
     freeTimeUnloading: numOrNull(S.freeUnloading),
     waitingRatePerDay: numOrNull(S.waitRate),
     waitingCurrency: CUR,
-    /* Только процент. Сумму гарантии не присылаем: её считает GAS на Submit
+    /* Только процент — из строки услуги «Customs Transit Guarantee fee» (поле «Tariff, % of cargo value»).
+       Пусто — null. Сумму гарантии не присылаем: её считает GAS на Submit
        (Guarantee amount = стоимость груза × процент / 100, ADR-046). */
-    guaranteeTariff: numOrNull(S.guaranteeTariff),
+    guaranteeTariff: guaranteeTariffPct(),
     comment: txtOrNull(S.comment),
     ask: null,
     replyBy: null
@@ -1120,7 +1110,6 @@ function missing(){
   if(id==='svc'){
     if(S.svc.some(s=>s.on===null)) m.push('every service: included or not');
     if(S.svc.some(s=>s.on===true && s.kind && !(+s.num>0))) m.push('amount or qty for included services');
-    if(S.guaranteeTariff!=='' && !(+S.guaranteeTariff>=0)) m.push('guarantee tariff: 0 or more');
   }
   return m;
 }
@@ -1159,7 +1148,6 @@ function markMissing(){
         if(s && s.on===true && !(+s.num>0)) inp.classList.add('missing');
       });
     }
-    mark($('guaranteeTariff'), S.guaranteeTariff!=='' && !(+S.guaranteeTariff>=0));
   }
 }
 function renderErrors(){
@@ -1195,7 +1183,6 @@ function renderErrors(){
   if(id==='svc'){
     const need=S.svc.filter(s=>s.on===true && s.kind && !(+s.num>0));
     if(need.length) add($('svc'),'Enter the number for: '+need.map(s=>s.name).join(', '));
-    if(S.guaranteeTariff!=='' && !(+S.guaranteeTariff>=0)) add($('guaranteeTariff'),'Tariff must be 0 or more');
   }
 }
 function validate(){
