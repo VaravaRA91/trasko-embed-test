@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Request builder</title>
+<!--
+  Конструктор заявки (ADR-054, ADR-055, F1-21). Один файл, без внешних зависимостей, тот же стиль,
+  что у пульта (30-prototypes/offer-control-v1.html). Живёт на том же хостинге: builder.html
+  (копия — 50-publish/builder.html).
+
+  Адрес:
+    <адрес конструктора>?pageId=<id заявки>&token=<токен заявки>
+
+  Адрес сервера (веб-приложение Apps Script) вшит в файл — константа GAS_ENDPOINT, как у пульта
+  и оболочек ног (ADR-042). Подменить на другой сервер можно через &api=<адрес /exec>.
+
+  Что на экране:
+    1. Шапка заявки: номер, название, точки, стоимость груза (cargo value).
+    2. CN responsible и RU responsible — люди воркспейса из request.state; выбор запоминается
+       в localStorage (последний выбор CN и RU), ключи свои — builder:resp:cn / builder:resp:ru,
+       не пересекаются с черновиками ног (leg:…) и пульта (offer-ctl:…).
+    3. Переходы (опции поля Gateway / Border из request.state) галочками + кнопка
+       «Create selected» → действие request.create с выбранными границами и ответственными.
+    4. Офферы заявки из request.state: название, статус, переход, ноги и их статусы,
+       ссылка «Open pulpit» (url пульта из ответа).
+    5. После создания — перечитать request.state и показать баннер: что создано и какие
+       границы уже были (на них вернулся существующий оффер).
+
+  Правило ADR-036: пока действие request.create не описано в 20-specs/gas-contract.md §9.16
+  и живой GAS на него не отвечает — кнопка выключена с пояснением (CREATE_ENABLED = false)
+  и не притворяется работающей.
+
+  Проверка без сервера:
+    ?mock=1         заявка ORD-2720 с двумя офферами; request.create работает на выдуманных данных
+    ?mock=nocreate  данные те же, но request.create считается не подключённым — видно выключенную кнопку
+
+  Ожидаемый ответ request.state (до появления §9.16; чтение терпит варианты имён):
+    { ok, action: "request.state", readAt,
+      request: { pageId, orderNumber, name, loadingPoint, unloadingPoint, cargoValue, status },
+      borders: ["Alashankou", …],                    // опции поля Gateway / Border
+      people: [{ id, name }, …] | { cn: […], ru: […] },
+      offers: [{ pageId, name, status, border, url,
+                 legs: [{ legType, status }] }] }
+
+  Ожидаемый запрос request.create:
+    { action: "request.create", token, requestPageId,
+      borders: ["Alashankou", …],
+      responsible: { cn: "<id | null>", ru: "<id | null>" } }
+  Ожидаемый ответ:
+    { ok, action: "request.create", created: [{ border, offerPageId, name, url }],
+      reused: [{ border, offerPageId, name, url }] }   // reused — граница уже была
+-->
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --brand:#1f3864;
+    --brand-soft:#eef2f8;
+    --accent:#b3121c;
+    --ink:#1f2937;
+    --muted:#6b7280;
+    --line:#d9d9d9;
+  }
+  body{margin:0;background:#fff;color:var(--ink);
+    font:14px/1.55 "Segoe UI",Calibri,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .page{max-width:920px;margin:0 auto;padding:20px 16px 40px}
+
+  .ctx{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .ctx h1{font-size:20px;font-weight:700;margin:0 0 4px;letter-spacing:-.01em;color:var(--brand)}
+  .ctx .meta{color:var(--muted);font-size:12.5px}
+  .right{flex:none;text-align:right}
+  .status{display:inline-block;font-size:11.5px;font-weight:500;padding:3px 9px;border-radius:3px;
+    background:#f1f0ee;color:#5f5e5b;white-space:nowrap}
+  .status.ok{background:#e5f2ea;color:#22684a}
+  .status.warn{background:#f7ecdc;color:#8a5a17}
+  .save{font-size:11px;color:#9b9a97;margin-top:5px}
+
+  .card{border:1px solid #e9e9e7;border-radius:6px;padding:18px 20px;margin-bottom:14px}
+  .card h2{font-size:15px;font-weight:700;margin:0 0 4px;color:var(--brand);letter-spacing:.01em}
+  .card .lead{color:var(--muted);font-size:12.5px;margin:0 0 14px}
+  .cardhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .cardhead h2{margin-bottom:4px}
+
+  table.doc{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.doc td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
+  table.doc td.k{width:190px;color:#4b5563;background:#fafafa}
+  table.doc td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  table.doc tr.sec td{background:var(--brand);color:#fff;font-weight:600;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
+
+  .f{margin-bottom:10px}
+  .f:last-child{margin-bottom:0}
+  .f > label{display:block;font-size:12px;font-weight:500;color:#5f5e5b;margin-bottom:4px}
+  select{width:100%;padding:6px 8px;border:1px solid rgba(55,53,47,.16);
+    border-radius:4px;background:#fff;font:inherit;font-size:13px;color:#37352f}
+  select:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.3);border-color:#2383e2}
+
+  .resp{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .fhint{font-size:11px;color:#9b9a97;line-height:1.35;margin-top:3px}
+
+  .borders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 14px;margin-bottom:14px}
+  .bchk{display:flex;align-items:center;gap:7px;font-size:12.5px;padding:4px 2px;cursor:pointer}
+  .bchk input{width:auto;margin:0}
+  .bchk .tag{font-size:10.5px;color:#8a5a17;margin-left:auto;white-space:nowrap}
+
+  .btn{border:0;border-radius:5px;padding:7px 13px;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+  .btn.primary{background:#2383e2;color:#fff}
+  .btn.primary:disabled{background:#e3e3e1;color:#9b9a97;cursor:not-allowed}
+  .btn.ghost{background:#fff;border:1px solid rgba(55,53,47,.16);color:#37352f}
+  .btn.ghost:disabled{color:#c0bfbc;cursor:not-allowed}
+  .actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .actions .msg{flex:1;font-size:11.5px;color:#9b9a97;min-width:180px}
+
+  .strip{border-radius:5px;padding:9px 12px;font-size:12px;margin-bottom:14px;line-height:1.45}
+  .strip.ok{background:#e5f2ea;color:#22684a}
+  .strip.warn{background:#f7ecdc;color:#8a5a17}
+  .strip.bad{background:#fdf1f1;color:#8a3b3b}
+  .strip b{font-weight:600}
+
+  .offer{border:1px solid #e9e9e7;border-radius:6px;margin-bottom:12px;overflow:hidden}
+  .offer .head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+    padding:11px 14px;border-bottom:1px solid var(--line);background:#f7f9fc}
+  .offer .ttl{font-size:13.5px;font-weight:700;color:var(--brand)}
+  .offer .sub{font-size:11.5px;color:#9b9a97;margin-top:2px}
+  .offer .in{padding:12px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap;background:#f1f0ee;color:#5f5e5b}
+  .chip.ok{background:#e5f2ea;color:#22684a}
+  .chip.warn{background:#f7ecdc;color:#8a5a17}
+  .legs{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+  .openlink{font-size:12.5px;font-weight:500;color:#2383e2;text-decoration:none;white-space:nowrap}
+  .openlink:hover{text-decoration:underline}
+  .nolink{font-size:11.5px;color:#9b9a97}
+
+  .state{border:1px dashed #dedcd8;border-radius:6px;padding:26px 22px;text-align:center}
+  .state.err{border-style:solid;border-color:#e8c9c9;background:#fdf7f7;text-align:left}
+  .state-h{font-size:13.5px;font-weight:700;color:var(--brand);margin-bottom:6px}
+  .state.err .state-h{color:#8a3b3b}
+  .state-p{font-size:12.5px;color:#5f5e5b;line-height:1.5;max-width:560px}
+  .state.err .state-p{max-width:none}
+  .badge{display:inline-block;font:11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;
+    background:#fff;border:1px solid #e0cccc;color:#8a3b3b;border-radius:4px;padding:2px 7px;margin:2px 0 8px}
+  .spin{width:22px;height:22px;border-radius:50%;border:2px solid #e3e8f0;border-top-color:#2383e2;
+    margin:0 auto 12px;animation:sp .8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .note{background:#f7f7f5;border-radius:4px;padding:8px 11px;font-size:11.5px;color:#5f5e5b;margin-top:10px}
+  .note.cap{background:#f1f6fd;color:#2b4f8f}
+  .hidden{display:none !important}
+  @media(max-width:760px){
+    .resp{grid-template-columns:1fr}
+    .borders{grid-template-columns:1fr 1fr}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="ctx">
+    <div>
+      <h1>Request builder</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="right">
+      <div class="status" id="status">—</div>
+      <div class="save" id="save"></div>
+    </div>
+  </div>
+
+  <div id="fatal" class="hidden"></div>
+  <div id="content"></div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════════
+   0. Настройка канала
+   ══════════════════════════════════════════════════════════════════ */
+/* Адрес веб-приложения Apps Script — тот же, что у пульта и оболочек ног (ADR-042). */
+const GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3SKOxIIyuHw9BgxGWlFXlu4Dgp1fdAI7KSG5wyUsmdIeEF30SE5y9mK13GTrXGAWTcQ/exec';
+
+const Q = new URLSearchParams(location.search);
+const apiFromUrl = (Q.get('api') || '').trim();
+const CTX = {
+  pageId: (Q.get('pageId') || '').trim(),
+  token:  (Q.get('token') || '').trim(),
+  mock:   (Q.get('mock') || '').trim(),
+  api:    apiFromUrl || GAS_ENDPOINT
+};
+const MOCK_MODE = CTX.mock ? (CTX.mock === 'nocreate' ? 'nocreate' : '1') : '';
+
+/* Правило ADR-036: пока request.create не описан в 20-specs/gas-contract.md §9.16
+   и GAS не отвечает — кнопка выключена с пояснением. Когда действие выложат — true. */
+const CREATE_ENABLED = false;
+
+/* Ключи localStorage для ответственных — отдельные от черновиков ног и пульта (ADR-055). */
+const LS_CN = 'builder:resp:cn';
+const LS_RU = 'builder:resp:ru';
+
+/* ══════════════════════════════════════════════════════════════════
+   1. Помощники
+   ══════════════════════════════════════════════════════════════════ */
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $ = id => document.getElementById(id);
+const isNum = v => v != null && v !== '' && isFinite(+v);
+const fmt = n => isNum(n) ? (Math.round(+n * 100) / 100).toLocaleString('en-US').replace(/,/g, ' ') : '';
+const money = (v, c) => isNum(v) ? fmt(v) + (c ? ' ' + c : '') : '';
+const hhmm = iso => {
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso || '');
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+};
+function statusCls(s) {
+  if (!s) return 'status';
+  if (/approved|confirm|подтвержд|ready|done|in progress/i.test(s)) return 'status ok';
+  if (/waiting|draft|returned|expired|rejected|not started/i.test(s)) return 'status warn';
+  return 'status';
+}
+function legChipCls(s) {
+  if (!s) return 'chip';
+  if (/approved/i.test(s)) return 'chip ok';
+  if (/submitted/i.test(s)) return 'chip ok';
+  if (/in progress|not started/i.test(s)) return 'chip warn';
+  return 'chip';
+}
+function stripHtml(t) { return String(t == null ? '' : t).replace(/<[^>]+>/g, ''); }
+
+/* ══════════════════════════════════════════════════════════════════
+   2. Состояние
+   ══════════════════════════════════════════════════════════════════ */
+const ST = {
+  loading: false,
+  creating: false,
+  error: null,
+  request: null,
+  borders: [],
+  people: { common: [], cn: [], ru: [] },
+  offers: [],
+  selected: {},      /* border -> true */
+  respCN: '',
+  respRU: '',
+  action: null,      /* баннер успеха */
+  actionError: null,
+  readAt: null
+};
+
+function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+/* ══════════════════════════════════════════════════════════════════
+   3. Канал: один POST, JSON строкой, Content-Type text/plain (ADR-034)
+   ══════════════════════════════════════════════════════════════════ */
+async function apiCall(action, extra) {
+  if (MOCK_MODE) return mockCall(action, extra);
+
+  const body = Object.assign({ action: action, token: CTX.token, requestPageId: CTX.pageId }, extra || {});
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  let res, txt;
+  try {
+    res = await fetch(CTX.api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    });
+    txt = await res.text();
+  } catch (e) {
+    return {
+      ok: false, code: e && e.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK',
+      message: e && e.name === 'AbortError'
+        ? 'The server did not answer in 25 seconds.'
+        : 'The request did not reach the server.'
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+  try {
+    return JSON.parse(txt);
+  } catch (e) {
+    return { ok: false, code: 'BAD_ANSWER', message: 'The server answered with something that is not JSON (HTTP ' + res.status + ').' };
+  }
+}
+
+/* ── подставные данные для проверки без сервера ── */
+const BORDERS_ALL = ['Manzhouli', 'Heihe', 'Suifenhe', 'Tongjiang', 'Dongning', 'Horgos',
+  'Alashankou', 'Baktu', 'Jimunai', 'Dulata', 'Eren-hoto'];
+const MOCK = { offers: null };
+function mockCall(action, extra) {
+  return new Promise(resolve => setTimeout(() => resolve(mockReply(action, extra)), 320));
+}
+function mockPeople() {
+  return [
+    { id: 'u-cn-1', name: 'Li Wei' },
+    { id: 'u-ru-1', name: 'Anna Petrova' },
+    { id: 'u-other', name: 'Roman Varava' }
+  ];
+}
+function mockOffersInit() {
+  return [
+    {
+      pageId: 'mock-offer-alashankou',
+      name: 'ORD-2720 · FTL via Alashankou',
+      status: 'Approved',
+      border: 'Alashankou',
+      url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-alashankou&token=offer_demo1',
+      legs: [
+        { legType: 'CN Leg', status: 'Approved' },
+        { legType: 'RU Leg', status: 'Approved' }
+      ]
+    },
+    {
+      pageId: 'mock-offer-manzhouli',
+      name: 'ORD-2720 · FTL via Manzhouli',
+      status: 'Draft',
+      border: 'Manzhouli',
+      url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-manzhouli&token=offer_demo2',
+      legs: [
+        { legType: 'CN Leg', status: 'In progress' },
+        { legType: 'RU Leg', status: 'Not started' }
+      ]
+    }
+  ];
+}
+function mockOffers() {
+  if (!MOCK.offers) MOCK.offers = mockOffersInit();
+  return MOCK.offers;
+}
+function mockReply(action, extra) {
+  if (action === 'request.state') {
+    const offers = mockOffers();
+    return {
+      ok: true, action: 'request.state', apiVersion: '0.2',
+      readAt: new Date().toISOString(),
+      request: {
+        pageId: 'mock-request',
+        orderNumber: 'ORD-2720',
+        name: 'ORD-2720 · Shanghai → Moscow',
+        loadingPoint: 'Shanghai',
+        unloadingPoint: 'Moscow',
+        cargoValue: 850000,
+        status: 'New'
+      },
+      borders: BORDERS_ALL.slice(),
+      people: mockPeople(),
+      offers: offers
+    };
+  }
+  if (action === 'request.create') {
+    const offers = mockOffers();
+    const borders = Array.isArray(extra.borders) ? extra.borders : [];
+    const created = [], reused = [];
+    borders.forEach(b => {
+      const found = offers.find(o => String(o.border || '').toLowerCase() === String(b).toLowerCase());
+      if (found) { reused.push({ border: b, offerPageId: found.pageId, name: found.name, url: found.url }); return; }
+      const slug = String(b).toLowerCase().replace(/\W/g, '');
+      const o = {
+        pageId: 'mock-offer-' + slug,
+        name: 'ORD-2720 · FTL via ' + b,
+        status: 'Draft',
+        border: b,
+        url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-' + slug + '&token=offer_mock_' + slug,
+        legs: [
+          { legType: 'CN Leg', status: 'Not started' },
+          { legType: 'RU Leg', status: 'Not started' }
+        ]
+      };
+      offers.push(o);
+      created.push({ border: b, offerPageId: o.pageId, name: o.name, url: o.url });
+    });
+    return { ok: true, action: 'request.create', created: created, reused: reused };
+  }
+  return { ok: false, code: 'BAD_ACTION', message: 'Unknown action: ' + action };
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   4. Разбор ответа request.state (терпим варианты имён)
+   ══════════════════════════════════════════════════════════════════ */
+function normPerson(p) {
+  if (p == null) return null;
+  if (typeof p === 'string') return { id: p, name: p };
+  const id = p.id || p.userId || p.user_id || p.pageId || '';
+  const name = p.name || p.title || p.displayName || p.display_name || id;
+  if (!id && !name) return null;
+  return { id: String(id), name: String(name) };
+}
+function normPeople(raw) {
+  const out = { common: [], cn: [], ru: [] };
+  if (Array.isArray(raw)) {
+    out.common = raw.map(normPerson).filter(Boolean);
+  } else if (raw && typeof raw === 'object') {
+    const cnRaw = raw.cn || raw.CN || raw.cnResponsible || raw.cn_responsible;
+    const ruRaw = raw.ru || raw.RU || raw.ruResponsible || raw.ru_responsible;
+    const commonRaw = raw.common || raw.all || raw.list;
+    if (Array.isArray(cnRaw)) out.cn = cnRaw.map(normPerson).filter(Boolean);
+    if (Array.isArray(ruRaw)) out.ru = ruRaw.map(normPerson).filter(Boolean);
+    if (Array.isArray(commonRaw)) out.common = commonRaw.map(normPerson).filter(Boolean);
+  }
+  return out;
+}
+function normBorders(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  raw.forEach(b => {
+    const s = typeof b === 'string' ? b : (b && (b.name || b.title || b.value)) || '';
+    const t = String(s).trim();
+    if (t && out.indexOf(t) < 0) out.push(t);
+  });
+  return out;
+}
+function normOffers(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(o => ({
+    pageId: o.pageId || o.id || '',
+    name: o.name || o.title || '',
+    status: o.status || '',
+    border: o.border || o.gateway || o.borderCrossing || '',
+    url: o.url || o.pulpitUrl || o.offerUrl || '',
+    legs: Array.isArray(o.legs) ? o.legs.map(l => ({
+      legType: l.legType || l.type || 'Leg',
+      status: l.status || ''
+    })) : []
+  }));
+}
+function applyState(r) {
+  ST.request = r.request || r.order || null;
+  ST.borders = normBorders(r.borders || r.borderOptions || (ST.request && ST.request.borders) || []);
+  ST.people = normPeople(r.people || r.users || r.responsibles || (ST.request && ST.request.people) || []);
+  ST.offers = normOffers(r.offers || []);
+  ST.readAt = r.readAt || null;
+  /* сохранённый выбор ответственного: оставляем, если такой человек есть в списке или список пуст */
+  ST.respCN = pickSaved(ST.respCN || lsGet(LS_CN), peopleList('cn'));
+  ST.respRU = pickSaved(ST.respRU || lsGet(LS_RU), peopleList('ru'));
+}
+function peopleList(kind) {
+  const byKind = kind === 'cn' ? ST.people.cn : ST.people.ru;
+  return (byKind && byKind.length ? byKind : ST.people.common) || [];
+}
+function pickSaved(id, list) {
+  if (!id) return '';
+  if (!list.length) return id; /* список ещё не пришёл — сохраняем выбранное */
+  return list.some(p => p.id === id) ? id : '';
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   5. Действия
+   ══════════════════════════════════════════════════════════════════ */
+async function reload(keepMessage) {
+  ST.loading = true; ST.error = null;
+  if (!keepMessage) { ST.action = null; ST.actionError = null; }
+  render();
+  const r = await apiCall('request.state', {});
+  ST.loading = false;
+  if (r && r.ok) {
+    applyState(r);
+    ST.error = null;
+  } else {
+    ST.error = r || { ok: false, code: 'INTERNAL', message: 'No answer from the channel.' };
+  }
+  render();
+}
+
+function createConnected() {
+  if (MOCK_MODE) return MOCK_MODE !== 'nocreate';
+  return CREATE_ENABLED;
+}
+function selectedBorders() {
+  return ST.borders.filter(b => ST.selected[b]);
+}
+function createReadiness() {
+  if (ST.loading) return { ok: false, msg: 'Reading the request…' };
+  if (ST.error) return { ok: false, msg: 'The channel did not give the request — see the text above.' };
+  if (ST.creating) return { ok: false, msg: 'Creating offers…' };
+  if (!ST.borders.length) return { ok: false, msg: 'No border crossings came from request.state: nothing to choose.' };
+  const sel = selectedBorders();
+  if (!sel.length) return { ok: false, msg: 'Tick at least one border crossing first.' };
+  if (!createConnected()) {
+    return { ok: false, msg: 'Not connected yet: request.create is not in the contract and GAS does not answer it yet (ADR-036). Nothing is written.' };
+  }
+  return { ok: true, msg: 'Will create offers for: ' + sel.join(', ') + '. A border that already has an offer returns that offer.' };
+}
+
+async function createOffers() {
+  if (ST.creating || !createReadiness().ok) return;
+  const sel = selectedBorders();
+  ST.creating = true; ST.action = null; ST.actionError = null;
+  render();
+  const r = await apiCall('request.create', {
+    borders: sel,
+    responsible: { cn: ST.respCN || null, ru: ST.respRU || null }
+  });
+  ST.creating = false;
+  if (r && r.ok) {
+    const created = Array.isArray(r.created) ? r.created : [];
+    const reused = Array.isArray(r.reused) ? r.reused : [];
+    const createdBorders = created.map(x => x.border || '').filter(Boolean);
+    const reusedBorders = reused.map(x => x.border || '').filter(Boolean);
+    ST.selected = {};
+    await reload(true);
+    const parts = [];
+    if (createdBorders.length) parts.push('Created: ' + createdBorders.join(', ') + '.');
+    else if (!reusedBorders.length && r.createdCount) parts.push('Created offers: ' + r.createdCount + '.');
+    if (reusedBorders.length) parts.push('Already existed (returned as is): ' + reusedBorders.join(', ') + '.');
+    if (!parts.length) parts.push('Done.');
+    ST.action = { cls: 'ok', text: parts.join(' ') };
+    render();
+    return;
+  }
+  ST.actionError = {
+    cls: 'bad', code: (r && r.code) || 'INTERNAL',
+    text: (r && r.message) || 'The server did not answer.'
+  };
+  render();
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   6. Рисование
+   ══════════════════════════════════════════════════════════════════ */
+function fatalIssues() {
+  if (MOCK_MODE) return [];
+  const out = [];
+  if (!CTX.pageId) out.push({ field: 'pageId', text: 'Which request to open. It is the id of the request page in Notion.' });
+  if (!CTX.token) out.push({ field: 'token', text: 'The request token. Without it the server refuses to read the request.' });
+  return out;
+}
+function renderFatal() {
+  const issues = fatalIssues();
+  $('fatal').classList.remove('hidden');
+  $('content').classList.add('hidden');
+  $('meta').textContent = 'This address cannot open a request';
+  $('status').textContent = '—';
+  $('status').className = 'status warn';
+  $('save').textContent = '';
+  $('fatal').innerHTML =
+    '<div class="card">' +
+      '<h2>This address has no request in it</h2>' +
+      '<p class="lead">The builder reads the request by the address it was opened with. These parts are missing:</p>' +
+      '<table class="doc"><tr class="sec"><td colspan="2">Missing in the address</td></tr>' +
+        issues.map(i => '<tr><td class="k">' + esc(i.field) + '</td><td>' + esc(i.text) + '</td></tr>').join('') +
+      '</table>' +
+      '<div class="note">How the address looks when it is complete:<br>' +
+        '<code>&lt;builder address&gt;?pageId=&lt;request page id&gt;&amp;token=&lt;request token&gt;</code>' +
+      '</div>' +
+      '<div class="note cap">Nothing is broken — there is just nothing to open yet. Open the builder with <code>?mock=1</code> to see the screen on invented data.</div>' +
+    '</div>';
+}
+
+function render() {
+  if (fatalIssues().length) { renderFatal(); return; }
+  $('fatal').classList.add('hidden');
+  $('content').classList.remove('hidden');
+  renderHeader();
+  $('content').innerHTML = renderContent();
+  bindEvents();
+}
+function renderHeader() {
+  const r = ST.request || {};
+  const parts = [];
+  if (r.orderNumber && !String(r.name || '').startsWith(r.orderNumber)) parts.push(r.orderNumber);
+  if (r.name) parts.push(r.name);
+  if (!parts.length) parts.push(ST.loading ? 'reading the request…' : 'no request read yet');
+  $('meta').textContent = parts.join(' · ');
+  const st = $('status');
+  if (r.status) { st.textContent = r.status; st.className = statusCls(r.status); }
+  else { st.textContent = '—'; st.className = 'status'; }
+  const bits = [];
+  if (MOCK_MODE) bits.push('mock: ' + MOCK_MODE);
+  if (ST.readAt && !ST.loading) bits.push('data as of ' + hhmm(ST.readAt));
+  $('save').textContent = ST.loading ? 'reading…' : bits.join(' · ');
+}
+
+function renderContent() {
+  if (ST.loading) {
+    return '<div class="card"><div class="state"><div class="spin"></div>' +
+      '<div class="state-h">Reading the request…</div>' +
+      '<div class="state-p state.center">One call <code>request.state</code> on open: the request, borders, people and its offers.</div></div></div>';
+  }
+  if (ST.error) return '<div class="card">' + errorBlock(ST.error) + '</div>';
+  return stripHTML() + requestCard() + responsiblesCard() + bordersCard() + offersCard();
+}
+function stripHTML() {
+  let out = '';
+  if (ST.action) out += '<div class="strip ' + ST.action.cls + '">' + esc(ST.action.text) + '</div>';
+  if (ST.actionError) {
+    out += '<div class="strip ' + ST.actionError.cls + '"><b>' + esc(ST.actionError.code || 'ERROR') + '</b> · ' +
+      esc(ST.actionError.text) + '</div>';
+  }
+  return out;
+}
+function hintFor(code) {
+  switch (code) {
+    case 'UNAUTHORIZED': return 'The token in the address is not the token of this request. Open the Builder URL from the request card again.';
+    case 'NOT_FOUND': return 'The server cannot see this request: either the pageId is wrong, or the Notion integration has no access to the page.';
+    case 'BAD_REQUEST': return 'The server did not accept the request. The fields it complains about are in the answer.';
+    case 'CONFIG_ERROR': return 'The Apps Script has no settings or the Notion schema is missing a field or option.';
+    case 'NOTION_ERROR': return 'Notion did not answer. Nothing was changed.';
+    case 'INTERNAL': return 'Something unexpected on the server. The request id helps to find it in the logs.';
+    case 'NETWORK': return 'The request did not leave the browser: no network, wrong address, or the address is blocked.';
+    case 'TIMEOUT': return 'The server was silent for 25 seconds. The address may be blocked or the script is not deployed.';
+    case 'BAD_ANSWER': return 'The answer is not JSON: usually this means the address opens a login page or an error page instead of the web app.';
+    default: return 'The builder does not know this code, so it shows only what the server said.';
+  }
+}
+function errorBlock(err) {
+  const extra = [];
+  if (err.fields && err.fields.length) extra.push(err.fields.map(f => (f.name || '') + ': ' + (f.problem || '')).join('; '));
+  if (err.missing && err.missing.length) extra.push('missing settings: ' + err.missing.join(', '));
+  if (err.requestId) extra.push('requestId: ' + err.requestId);
+  return '<div class="state err">' +
+    '<div class="state-h">The channel did not give the request</div>' +
+    '<div class="badge">' + esc(err.code || 'NO CODE') + '</div>' +
+    '<div class="state-p">' + esc(err.message || 'The server sent no text.') + '</div>' +
+    '<div class="state-p" style="margin-top:8px;color:#6b7280">' + esc(hintFor(err.code)) + '</div>' +
+    (extra.length ? '<div class="state-p" style="margin-top:8px;color:#6b7280">' + esc(extra.join(' · ')) + '</div>' : '') +
+    '<button class="btn ghost" id="retryBtn" style="margin-top:14px">Try again</button></div>';
+}
+
+/* ── 1. карточка заявки ── */
+function requestCard() {
+  const r = ST.request || {};
+  const rows = [];
+  const push = (k, v) => { if (v != null && v !== '') rows.push('<tr><td class="k">' + esc(k) + '</td><td>' + v + '</td></tr>'); };
+  push('Loading point', esc(r.loadingPoint || r.loading || ''));
+  push('Unloading point', esc(r.unloadingPoint || r.unloading || ''));
+  push('Cargo value', money(r.cargoValue, 'CNY'));
+  if (!rows.length) rows.push('<tr><td class="k">Request</td><td><span style="color:#9b9a97">no details came from request.state</span></td></tr>');
+  return '<div class="card">' +
+    '<h2>Request</h2>' +
+    '<p class="lead">One request — several route variants. Pick border crossings, create offers, then confirm each offer in its pulpit.</p>' +
+    '<table class="doc">' + rows.join('') + '</table>' +
+  '</div>';
+}
+
+/* ── 2. ответственные ── */
+function personOptions(list, current) {
+  const opts = ['<option value="">— not assigned —</option>'];
+  let found = false;
+  list.forEach(p => {
+    if (p.id === current) found = true;
+    opts.push('<option value="' + esc(p.id) + '"' + (p.id === current ? ' selected' : '') + '>' + esc(p.name) + '</option>');
+  });
+  /* сохранённый человек не пришёл в списке — не теряем выбор молча */
+  if (current && !found) {
+    opts.push('<option value="' + esc(current) + '" selected>' + esc(current) + ' (saved)</option>');
+  }
+  return opts.join('');
+}
+function responsiblesCard() {
+  const cn = peopleList('cn'), ru = peopleList('ru');
+  const noPeople = !cn.length && !ru.length;
+  return '<div class="card">' +
+    '<h2>Responsible</h2>' +
+    '<p class="lead">Who counts each leg of every variant created here. Can be left empty and assigned later in Notion.</p>' +
+    '<div class="resp">' +
+      '<div class="f"><label for="respCN">CN responsible</label>' +
+        '<select id="respCN">' + personOptions(cn, ST.respCN) + '</select></div>' +
+      '<div class="f"><label for="respRU">RU responsible</label>' +
+        '<select id="respRU">' + personOptions(ru, ST.respRU) + '</select></div>' +
+    '</div>' +
+    '<div class="fhint">The last choice is remembered in this browser and offered next time.</div>' +
+    (noPeople ? '<div class="note">No people came from request.state: the lists are empty for now.</div>' : '') +
+  '</div>';
+}
+
+/* ── 3. переходы и создание ── */
+function bordersCard() {
+  const ready = createReadiness();
+  if (!ST.borders.length) {
+    return '<div class="card"><h2>Routes</h2>' +
+      '<p class="lead">Border crossings come from the Gateway / Border field of offers.</p>' +
+      '<div class="note">No border crossings came from request.state.</div></div>';
+  }
+  const existing = {};
+  ST.offers.forEach(o => { if (o.border) existing[String(o.border).toLowerCase()] = true; });
+  const list = ST.borders.map(b => {
+    const has = !!existing[String(b).toLowerCase()];
+    return '<label class="bchk"><input type="checkbox" data-border="' + esc(b) + '"' +
+      (ST.selected[b] ? ' checked' : '') + '>' +
+      '<span>' + esc(b) + '</span>' + (has ? '<span class="tag">offer exists</span>' : '') + '</label>';
+  }).join('');
+  return '<div class="card">' +
+    '<div class="cardhead">' +
+      '<div><h2>Routes</h2>' +
+      '<p class="lead" style="margin-bottom:0">FTL only. Each ticked border crossing gets its own offer (Draft, border set, pulpit inside) and two legs — CN and RU.</p></div>' +
+    '</div>' +
+    '<div class="borders">' + list + '</div>' +
+    '<div class="actions">' +
+      '<button class="btn primary" id="createBtn"' + (ready.ok ? '' : ' disabled') +
+        ' title="' + esc(ready.ok ? '' : ready.msg) + '">' +
+        (ST.creating ? 'Creating…' : 'Create selected') + '</button>' +
+      '<button class="btn ghost" id="refreshBtn"' + (ST.creating ? ' disabled' : '') + '>Refresh</button>' +
+      '<div class="msg" id="createMsg">' + esc(ready.msg) + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+/* ── 4. офферы заявки ── */
+function offersCard() {
+  if (!ST.offers.length) {
+    return '<div class="card"><h2>Offers</h2>' +
+      '<p class="lead">Offers of this request appear here after creation.</p>' +
+      '<div class="note">This request has no offers yet.</div></div>';
+  }
+  const cards = ST.offers.map(o => {
+    const legs = (o.legs || []).map(l =>
+      '<span class="' + legChipCls(l.status) + '">' + esc((l.legType || 'Leg') + (l.status ? ' · ' + l.status : '')) + '</span>').join('');
+    const link = o.url
+      ? '<a class="openlink" href="' + esc(o.url) + '" target="_blank" rel="noopener">Open pulpit ↗</a>'
+      : '<span class="nolink">no pulpit link yet</span>';
+    return '<div class="offer">' +
+      '<div class="head">' +
+        '<div><div class="ttl">' + esc(o.name || o.pageId || 'Offer') + '</div>' +
+          '<div class="sub">Border: ' + (o.border ? esc(o.border) : '<span style="color:#9b9a97">not set</span>') + '</div></div>' +
+        '<div class="' + statusCls(o.status).replace('status', 'chip') + '">' + esc(o.status || 'no status') + '</div>' +
+      '</div>' +
+      '<div class="in">' +
+        '<div class="legs">' + (legs || '<span class="nolink">no legs yet</span>') + '</div>' +
+        link +
+      '</div>' +
+    '</div>';
+  }).join('');
+  return '<div class="card">' +
+    '<h2>Offers of this request</h2>' +
+    '<p class="lead">Each offer is confirmed separately in its own pulpit.</p>' +
+    cards +
+  '</div>';
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   7. События и старт
+   ══════════════════════════════════════════════════════════════════ */
+function bindEvents() {
+  const rb = $('retryBtn'); if (rb) rb.onclick = () => reload();
+  const ref = $('refreshBtn'); if (ref) ref.onclick = () => reload();
+  const cb = $('createBtn'); if (cb) cb.onclick = createOffers;
+
+  const cn = $('respCN');
+  if (cn) cn.onchange = () => { ST.respCN = cn.value; lsSet(LS_CN, ST.respCN); render(); };
+  const ru = $('respRU');
+  if (ru) ru.onchange = () => { ST.respRU = ru.value; lsSet(LS_RU, ST.respRU); render(); };
+
+  Array.prototype.forEach.call(document.querySelectorAll('input[data-border]'), el => {
+    el.onchange = () => {
+      const b = el.getAttribute('data-border');
+      if (el.checked) ST.selected[b] = true; else delete ST.selected[b];
+      render();
+    };
+  });
+}
+
+render();
+if (!fatalIssues().length) reload();
+</script>
+</body>
+</html>
