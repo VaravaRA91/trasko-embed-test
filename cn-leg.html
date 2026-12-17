@@ -270,7 +270,7 @@ function defaults(){
     mode:'', ltlRate:'',
     trucks:[{type:'',qty:'',cost:''}],
     svcCN:SVC_CN.map(s=>({name:s.name,on:null})),
-    agentBS:'', bsHandling:'', bsDecl1:'', bsDeclX:'', bsComment:'',
+    agentBS:'', bsSameAgent:false, bsHandling:'', bsDecl1:'', bsDeclX:'', bsComment:'',
     fapiaoBS:'', reload:'',
     svcBS:SVC_BS.map(s=>({name:s.name,on:null})),
     submitted:false, version:0, submittedAt:null, history:[], savedAt:null
@@ -353,6 +353,8 @@ function trucksText(){
 function vehicleTypes(){ return S.mode==='ltl' ? [] : S.trucks.filter(t=>t.type&&+t.qty>0).map(t=>(TYPES[t.type]&&TYPES[t.type].custom)?'Custom vehicle':truckName(t)); }
 function svcRow(list){ return {inc:list.filter(s=>s.on===true).map(s=>s.name), exc:list.filter(s=>s.on===false).map(s=>s.name)}; }
 function borderRate(){ return (+S.bsHandling||0) + (+S.bsDecl1||0); }   /* Extra — только справка */
+/* Агент границы: своё поле или, если стоит галочка, агент доставки */
+function borderAgent(){ return (S.bsSameAgent ? String(S.agent||'') : String(S.agentBS||'')).trim(); }
 
 /* ─────────── header / stepper ─────────── */
 function renderHeader(){
@@ -414,7 +416,10 @@ function stepServices(){
 function stepBorder(){
   return '<h2>Border service</h2><p class="lead">Rate per truck, in CNY. Multiplied by RU trucks in the offer.</p>'+
   '<div class="grid2">'+
-    '<div class="f full"><label class="req">Agent</label><input id="agentBS" placeholder="Border agent"></div>'+
+    '<div class="f full"><label class="req">Border agent</label>'+
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:400;color:#5f5e5b;margin:0 0 4px">'+
+        '<input type="checkbox" id="bsSameAgent" style="width:auto;padding:0;margin:0"> Same agent as delivery</label>'+
+      '<input id="agentBS" placeholder="Border agent"></div>'+
     '<div class="f"><label class="req">Handling per truck</label><input id="bsHandling" type="number" min="0" placeholder=""></div>'+
     '<div class="f"><label class="req">Export Declaration</label><input id="bsDecl1" type="number" min="0" placeholder=""></div>'+
     '<div class="f"><label class="req">Extra export declaration (for reference)</label><input id="bsDeclX" type="number" min="0" placeholder=""></div>'+
@@ -468,6 +473,17 @@ function bindFields(){
     el.oninput = el.onchange = () => { S[key]=el.value; save(); afterEdit(); };
   });
   $$('#modeSeg button').forEach(b=>b.onclick=()=>{ S.mode=b.dataset.m; save(); render(); });
+  const same=$('bsSameAgent'), ab=$('agentBS');
+  if(same){
+    const sync=()=>{
+      if(!ab) return;
+      if(S.bsSameAgent){ ab.value=String(S.agent||''); ab.disabled=true; }
+      else{ ab.disabled=false; ab.value=S.agentBS==null?'':S.agentBS; }
+    };
+    same.checked=!!S.bsSameAgent;
+    same.onchange=()=>{ S.bsSameAgent=same.checked; save(); sync(); afterEdit(); };
+    sync();
+  }
 }
 function afterEdit(){
   if($('bsRate')) $('bsRate').textContent = fmt(borderRate())+' '+CUR;
@@ -584,7 +600,7 @@ function rows(){
   out.push([null,'Delivery'],...del);
 
   out.push([null,'Border service']);
-  if(S.agentBS) out.push(['Agent', S.agentBS]);
+  if(borderAgent()) out.push(['Border agent', esc(borderAgent())]);
   if(+S.bsHandling>0) out.push(['Handling per truck', fmt(S.bsHandling)+' '+CUR]);
   if(+S.bsDecl1>0) out.push(['Export Declaration', fmt(S.bsDecl1)+' '+CUR]);
   if(+S.bsDeclX>0) out.push(['Extra export declaration (for reference)', fmt(S.bsDeclX)+' '+CUR+' — not included in the rate']);
@@ -741,7 +757,7 @@ function buildPayload(){
     currency: CUR,
     rateValidUntil: S.valid||null,
     selectedAgent: String(S.agent||'').trim()||null,
-    borderAgent: String(S.agentBS||'').trim()||null,
+    borderAgent: borderAgent()||null,
     fapiaoTransport: S.fapiao||null,
     fapiaoClearance: S.fapiaoBS||null,
     vehicleTypes: vehicleTypes(),
@@ -933,7 +949,7 @@ function missing(){
     if(S.svcBS.some(s=>s.on===null)) m.push('every border service: included or not');
   }
   if(id==='border'){
-    if(!String(S.agentBS).trim()) m.push('border agent');
+    if(!borderAgent()) m.push(S.bsSameAgent && !String(S.agent||'').trim() ? 'delivery agent is empty' : 'border agent');
     if(S.bsHandling===''||!(+S.bsHandling>=0)) m.push('handling per truck');
     if(S.bsDecl1===''||!(+S.bsDecl1>=0)) m.push('Export Declaration');
     if(S.bsDeclX===''||!(+S.bsDeclX>=0)) m.push('extra export declaration');
@@ -975,7 +991,8 @@ function markMissing(){
     });
   }
   if(id==='border'){
-    mark($('agentBS'), !String(S.agentBS).trim());
+    mark($('agentBS'), !borderAgent());
+    mark($('bsSameAgent'), S.bsSameAgent && !String(S.agent||'').trim());
     mark($('bsHandling'), S.bsHandling===''); mark($('bsDecl1'), S.bsDecl1==='');
     mark($('bsHandling'), !(borderRate()>0)); mark($('bsDecl1'), !(borderRate()>0));
     mark($('bsDeclX'), S.bsDeclX===''); mark($('reload'), !S.reload);
@@ -1016,7 +1033,9 @@ function renderErrors(){
   if(id==='bsvc' && S.svcBS.some(s=>s.on===null)) add($('svcBS'),'Mark every border service: included or not');
 
   if(id==='border'){
-    if(!String(S.agentBS).trim()) add($('agentBS'),'Enter the border agent');
+    if(!borderAgent()) add($('agentBS'), (S.bsSameAgent && !String(S.agent||'').trim())
+      ? 'Delivery agent is empty: fill in Agent on Route & rates or untick "Same agent as delivery"'
+      : 'Enter the border agent');
     if(S.bsHandling==='') add($('bsHandling'),'Enter handling per truck (0 allowed)');
     if(S.bsDecl1==='') add($('bsDecl1'),'Enter export declaration (0 allowed)');
     if(S.bsDeclX==='') add($('bsDeclX'),'Enter extra declaration, 0 if none');
