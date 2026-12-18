@@ -776,6 +776,7 @@ function push(arr, label, html, isTotal) {
 
 /* ─────────── кнопки для продаж (ADR-061): только у подтверждённого оффера ─────────── */
 function clientRowFilter(legType, label) {
+  if (label === 'Transport') return false; /* ADR-061: режим не пишем ни в одной ноге */
   if (legType !== 'CN Leg') return true;
   return ['Fapiao transport', 'Fapiao clearance', 'Agent', 'Border agent'].indexOf(label) < 0;
 }
