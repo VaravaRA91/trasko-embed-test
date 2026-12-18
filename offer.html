@@ -50,7 +50,8 @@
   .ctx .meta{color:var(--muted);font-size:12.5px}
   .right{flex:none;text-align:right}
   .status{display:inline-block;font-size:11.5px;font-weight:500;padding:3px 9px;border-radius:3px;
-    background:#f1f0ee;color:#5f5e5b;white-space:nowrap}
+    background:#f1f0ee;color:#5f5e5b;white-space:nowrap;
+    transition:background-color .15s ease,color .15s ease}
   .status.ok{background:#e5f2ea;color:#22684a}
   .status.warn{background:#f7ecdc;color:#8a5a17}
   .save{font-size:11px;color:#9b9a97;margin-top:5px}
@@ -59,7 +60,8 @@
   .body > .card{flex:1;min-width:0}
   .stepper{flex:0 0 166px;display:flex;flex-direction:column;gap:1px;margin:0;position:sticky;top:10px}
   .st{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#9b9a97;width:100%;text-align:left;
-    padding:6px 8px 6px 6px;border-radius:6px;cursor:pointer;border:0;background:none;font-family:inherit}
+    padding:6px 8px 6px 6px;border-radius:6px;cursor:pointer;border:0;background:none;font-family:inherit;
+    transition:background-color .15s ease,color .15s ease}
   .st .dot{width:18px;height:18px;border-radius:50%;background:#f1f0ee;color:#9b9a97;flex:none;
     display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600}
   .st.active{background:#f1f6fd;color:#2b4f8f}
@@ -68,7 +70,8 @@
   .st.done .dot{background:#dbeddf;color:#22684a}
   .st.locked{cursor:default;opacity:.55}
 
-  .card{border:1px solid #e9e9e7;border-radius:6px;padding:20px 22px;min-height:320px}
+  .card{border:1px solid #e9e9e7;border-radius:6px;padding:20px 22px;min-height:320px;
+    transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
   .card h2{font-size:15px;font-weight:700;margin:0 0 4px;color:var(--brand);letter-spacing:.01em}
   .card .lead{color:var(--muted);font-size:12.5px;margin:0 0 18px}
   .cardhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -93,7 +96,9 @@
   select:focus,input:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.3);border-color:#2383e2}
   textarea{resize:vertical;min-height:48px}
 
-  .leg{border:1px solid #e9e9e7;border-radius:6px;margin-bottom:14px;overflow:hidden}
+  .leg{border:1px solid #e9e9e7;border-radius:6px;margin-bottom:14px;overflow:hidden;
+    transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+  .leg:hover{transform:translateY(-1px);box-shadow:0 2px 8px rgba(31,56,100,.07)}
   .leg.appr{border-color:#cfe6d8}
   .leg .head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
     padding:13px 16px 11px;border-bottom:1px solid var(--line);background:#f7f9fc}
@@ -104,7 +109,8 @@
   .leg .in > *{margin:0}
   .leg .in > * + *{margin-top:14px}
   .legmeta{font-size:11.5px;color:#6b7280;margin-top:6px;font-variant-numeric:tabular-nums}
-  .chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap}
+  .chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease}
   .chip.st{background:#f1f0ee;color:#5f5e5b}
   .chip.app{background:#e5f2ea;color:#22684a}
   .chip.none{background:#f7ecdc;color:#8a5a17}
@@ -155,9 +161,9 @@
   .state.center{text-align:center}
   .badge{display:inline-block;font:11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;
     background:#fff;border:1px solid #e0cccc;color:#8a3b3b;border-radius:4px;padding:2px 7px;margin:2px 0 8px}
+  /* значок ожидания: неподвижный (стандарт анимаций — ничего не двигать бесконечно) */
   .spin{width:22px;height:22px;border-radius:50%;border:2px solid #e3e8f0;border-top-color:#2383e2;
-    margin:0 auto 12px;animation:sp .8s linear infinite}
-  @keyframes sp{to{transform:rotate(360deg)}}
+    margin:0 auto 12px}
   /* крутилка ожидания ответа сервера — всегда по центру окна */
   .busy{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;
     background:rgba(255,255,255,.72)}
@@ -165,9 +171,7 @@
   .busy-box{display:flex;flex-direction:column;align-items:center;gap:10px;
     font-size:12.5px;color:var(--brand)}
   .spinner{width:32px;height:32px;border-radius:50%;
-    border:3px solid rgba(31,56,100,.18);border-top-color:var(--brand);
-    animation:spin .8s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
+    border:3px solid rgba(31,56,100,.18);border-top-color:var(--brand)}
 
   .fline{display:flex;align-items:flex-start;gap:14px;padding:10px 0;border-bottom:1px solid #f4f4f2}
   .fline:last-child{border-bottom:0}
@@ -179,15 +183,30 @@
     backdrop-filter:blur(6px);border-top:1px solid #e9e9e7;padding:10px 16px}
   .bar .in{max-width:920px;margin:0;display:flex;align-items:center;gap:8px}
   .bar .msg{flex:1;font-size:11.5px;color:#9b9a97}
-  .btn{border:0;border-radius:5px;padding:7px 13px;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+  .btn{border:0;border-radius:5px;padding:7px 13px;font:inherit;font-size:13px;font-weight:500;cursor:pointer;
+    transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .1s ease}
   .btn.primary{background:#2383e2;color:#fff}
+  .btn.primary:not(:disabled):hover{background:#1c75cc;box-shadow:0 1px 4px rgba(35,131,226,.3)}
+  .btn.primary:not(:disabled):active{transform:scale(.98)}
   .btn.primary:disabled{background:#e3e3e1;color:#9b9a97;cursor:not-allowed}
   .btn.ghost{background:#fff;border:1px solid rgba(55,53,47,.16);color:#37352f}
+  .btn.ghost:not(:disabled):hover{background:#f7f7f5;border-color:#c7d2e4}
+  .btn.ghost:not(:disabled):active{transform:scale(.98)}
   .btn.ghost:disabled{color:#c0bfbc;cursor:not-allowed}
   .iconbtn{border:1px solid rgba(55,53,47,.16);background:#fff;color:#5f5e5b;border-radius:5px;
-    width:24px;height:24px;line-height:1;padding:0;margin-left:6px;font-size:14px;cursor:pointer;vertical-align:middle}
-  .iconbtn:hover:not(:disabled){color:var(--brand);border-color:#c7d2e4}
+    width:24px;height:24px;line-height:1;padding:0;margin-left:6px;font-size:14px;cursor:pointer;vertical-align:middle;
+    transition:color .16s ease,border-color .16s ease,background-color .16s ease,transform .1s ease}
+  .iconbtn:hover:not(:disabled){color:var(--brand);border-color:#c7d2e4;background:#f7f9fc}
+  .iconbtn:active:not(:disabled){transform:scale(.98)}
   .iconbtn:disabled{color:#c0bfbc;cursor:not-allowed}
+
+  /* строка версии ноги и ссылка на оболочку ноги (legs[].url, §9.12.2) */
+  .legtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .leglink{display:inline-block;font-size:12.5px;font-weight:500;color:#2383e2;text-decoration:none;
+    border:1px solid #c7d8ef;border-radius:5px;padding:4px 10px;background:#fff;white-space:nowrap;
+    transition:color .15s ease,background-color .15s ease,border-color .15s ease}
+  .leglink:hover{background:#f1f6fd;border-color:#2383e2;color:#1b6fc2}
+  .leglinknote{font-size:11.5px;color:var(--muted);line-height:1.35}
 
   .hidden{display:none !important}
 
@@ -223,6 +242,21 @@
   .quote .qcolh.in{color:#22684a}
   .quote .qcolh.ex{color:#b7791f}
   .quote .qnote{margin-top:12px;font-size:11.5px;color:var(--muted)}
+
+  /* анимации — единый стандарт оффера (эталон: builder-concept-c-one-screen.html) */
+  .strip{animation:rowIn .26s ease-out}
+  .strip.fresh{animation:rowIn .26s ease-out,fresh 1.6s ease-out}
+  .toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%) translateY(16px);opacity:0;pointer-events:none;
+    background:#1f2937;color:#fff;font-size:12.5px;padding:9px 14px;border-radius:6px;max-width:90vw;z-index:100;
+    transition:opacity .22s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .busy{animation:fadeIn .22s ease}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes rowIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  @keyframes fresh{0%{background:#e7f1fd}100%{background:transparent}}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+  }
 
   @media(max-width:760px){
     .body{display:block}
@@ -514,10 +548,10 @@ function buildMockLegs() {
 
   const cn = { legType: 'CN Leg', pageId: 'mock-cn', name: 'ORD-2626 · CN leg',
     mode: ['In China delivery', 'Border service'], status: 'In progress', version: 0,
-    submittedAt: null, url: null, fields: Object.assign(emptyFields(), cnCommon) };
+    submittedAt: null, url: 'https://trasko-quotes.example/cn-leg.html?legToken=mock-cn-token', fields: Object.assign(emptyFields(), cnCommon) };
   const ru = { legType: 'RU Leg', pageId: 'mock-ru', name: 'ORD-2626 · RU leg',
     mode: ['Road - FTL'], status: 'In progress', version: 0,
-    submittedAt: null, url: null, fields: Object.assign(emptyFields(), ruCommon) };
+    submittedAt: null, url: 'https://trasko-quotes.example/ru-leg.html?legToken=mock-ru-token', fields: Object.assign(emptyFields(), ruCommon) };
 
   if (['submitted', 'approved', 'noconfirm', 'confirmerror', 'partial'].indexOf(MOCK_MODE) >= 0) {
     cn.status = MOCK_MODE === 'approved' ? 'Approved' : 'Submitted';
@@ -628,9 +662,12 @@ function servicesMerged() {}
    5. Действия
    ══════════════════════════════════════════════════════════════════ */
 async function reload(keepMessage) {
+  /* точечное обновление: если экран уже есть — не стираем его, только блокируем кнопки на время чтения */
+  const hasScreen = !ST.loading && (!!ST.offer || ST.legs.length > 0 || !!ST.error);
   ST.loading = true; ST.error = null;
   if (!keepMessage) { ST.action = null; ST.actionError = null; }
-  render();
+  renderHeader(); renderBar(); renderStrip();
+  if (!hasScreen) renderStage();
   const r = await apiCall('offer.state', {});
   ST.loading = false;
   if (r && r.ok) {
@@ -643,7 +680,7 @@ async function reload(keepMessage) {
   } else {
     ST.error = r || { ok: false, code: 'INTERNAL', message: 'No answer from the channel.' };
   }
-  render();
+  renderHeader(); renderStage(); renderBar();
 }
 
 /* ── подтверждение оффера: одна кнопка (ADR-046, пункт 2) ──
@@ -674,7 +711,8 @@ function confirmReadiness() {
 async function confirmOffer() {
   if (ST.confirming || !confirmReadiness().ok) return;
   ST.confirming = true; ST.action = null; ST.actionError = null;
-  render();
+  /* точечно: только полоса и сообщение, карточки ног не перерисовываем */
+  renderBar(); renderStrip();
   const r = await apiCall('offer.confirm', {});
   ST.confirming = false;
   if (r && r.ok) {
@@ -682,16 +720,16 @@ async function confirmOffer() {
     await reload(true);
     const st = (ST.offer && ST.offer.status) || r.offerStatus || r.status || '';
     const ord = r.orderStatus ? String(r.orderStatus) : '';
-    ST.action = { cls: 'ok', text: (r.repeated ? 'Offer was already confirmed — nothing was written.' : 'Offer confirmed.') +
+    ST.action = { cls: 'ok', fresh: true, text: (r.repeated ? 'Offer was already confirmed — nothing was written.' : 'Offer confirmed.') +
       (st ? ' Offer status: ' + st + '.' : '') + (ord ? ' Request status: ' + ord + '.' : '') };
-    render();
+    renderStrip();
     return;
   }
   ST.actionError = {
     cls: 'bad', code: (r && r.code) || 'INTERNAL',
     text: (r && r.message) || 'The server did not answer.'
   };
-  render();
+  renderStrip();
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -782,6 +820,10 @@ function renderBar() {
   btn.disabled = !r.ok;
   btn.title = r.ok ? '' : r.msg;
   $('msg').textContent = r.msg || '';
+  setRefreshDisabled(ST.loading || ST.confirming);
+}
+function setRefreshDisabled(on) {
+  const b = $('refreshBtn'); if (b) b.disabled = !!on;
 }
 
 /* ── таблица строк ── */
@@ -1100,9 +1142,22 @@ function fallbackPlain(text, done) {
   done(ok);
 }
 function setCopyMsg(text, bad) {
-  const m = document.getElementById('copyMsg'); if (!m) return;
-  m.textContent = text;
-  m.style.color = bad ? '#8a3b3b' : '';
+  showToast(text, bad);
+}
+/* небольшое сообщение внизу экрана: появление 0.22s, канал как у тоста (стандарт анимаций) */
+let toastEl = null, toastTimer = null;
+function showToast(text, bad) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.className = 'toast';
+    toastEl.setAttribute('role', 'status');
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = text;
+  toastEl.style.background = bad ? '#8a3b3b' : '#1f2937';
+  toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.remove('on'); }, 2400);
 }
 function salesToolsHTML() {
   if (!isOfferConfirmed()) return '';
@@ -1137,16 +1192,35 @@ function bindSalesTools() {
   };
 }
 
-/* ─────────── экран Legs ─────────── */
-function stepLegs() {
+/* ─────────── экран Legs: каркас строится один раз, потом обновляются только части ─────────── */
+function stageSkeleton() {
   return '<div class="cardhead">' +
       '<div><h2>Legs <button class="iconbtn" id="refreshBtn" title="Refresh — re-read the offer and its legs"' +
-        (ST.loading || ST.confirming ? ' disabled' : '') + ' aria-label="Refresh">↻</button></h2>' +
+        ' aria-label="Refresh">↻</button></h2>' +
         '<p class="lead">What the logists wrote in their legs, read-only. When both legs are submitted, confirm the offer below.</p>' +
       '</div>' +
     '</div>' +
-    stripHTML() +
-    legsBody();
+    '<div id="stripWrap"></div>' +
+    '<div id="legsWrap"></div>';
+}
+function renderStrip() {
+  const w = $('stripWrap'); if (!w) return;
+  const html = stripHTML();
+  if (w._html !== html) { w._html = html; w.innerHTML = html; }
+  if (ST.action && ST.action.fresh) {
+    ST.action.fresh = false;
+    const el = w.querySelector('.strip');
+    if (el) el.classList.add('fresh');
+  }
+}
+function renderLegs() {
+  const w = $('legsWrap'); if (!w) return;
+  const html = legsBody();
+  if (w._html === html) return;          /* тот же ответ — не трогаем экран */
+  w._html = html;
+  w.innerHTML = html;
+  const t = $('retryBtn'); if (t) t.onclick = () => reload();
+  bindSalesTools();
 }
 function stripHTML() {
   let out = '';
@@ -1240,14 +1314,27 @@ function legCard(leg) {
         '<div class="legmeta">' + (appr ? 'accepted' : '') + '</div></div>' +
     '</div>' +
     '<div class="in">' +
-      '<div class="legmeta">' +
-        'Version ' + (leg.version == null ? 0 : +leg.version) +
-        ' · Submitted: ' + (leg.submittedAt ? dmy(leg.submittedAt) : 'not submitted') +
+      '<div class="legtop">' +
+        '<div class="legmeta">' +
+          'Version ' + (leg.version == null ? 0 : +leg.version) +
+          ' · Submitted: ' + (leg.submittedAt ? dmy(leg.submittedAt) : 'not submitted') +
+        '</div>' +
+        legLinkHTML(leg) +
       '</div>' +
       borderLineHTML(leg) +
       blocks + svc + comment + verdictBlock(leg) +
     '</div>' +
   '</div>';
+}
+/* Ссылка на оболочку ноги (legs[].url, §9.12.2): показывать при любом статусе оффера,
+   только если адрес не пустой. Адреса нет — ссылки нет; есть urlNote — показываем пояснение. */
+function legLinkHTML(leg) {
+  const url = leg && typeof leg.url === 'string' ? leg.url.trim() : '';
+  if (!url) {
+    const note = leg && leg.urlNote ? String(leg.urlNote).trim() : '';
+    return note ? '<div class="leglinknote">' + esc(note) + '</div>' : '';
+  }
+  return '<a class="leglink" href="' + esc(url) + '" target="_blank" rel="noopener">Open leg ↗</a>';
 }
 /* через какую границу посчитана эта нога — чтобы расхождение было видно глазом */
 function borderLineHTML(leg) {
@@ -1395,10 +1482,13 @@ function costSummary() {
    ══════════════════════════════════════════════════════════════════ */
 function renderStage() {
   const sec = document.querySelector('#stage section[data-id="legs"]');
-  sec.innerHTML = stepLegs();
-  const r = $('refreshBtn'); if (r) r.onclick = () => reload();
-  const t = $('retryBtn'); if (t) t.onclick = () => reload();
-  bindSalesTools();
+  if (!sec.dataset.built) {
+    sec.innerHTML = stageSkeleton();
+    sec.dataset.built = '1';
+    const r = $('refreshBtn'); if (r) r.onclick = () => reload();
+  }
+  renderStrip();
+  renderLegs();
 }
 
 $('confirmBtn').onclick = confirmOffer;
