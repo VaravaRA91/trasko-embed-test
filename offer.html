@@ -793,15 +793,27 @@ function textFromHtml(html) {
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 }
 /* Собирает содержимое для клиента: список секций {title, rows:[label, html, total]} */
-/* Общий маршрут для клиента: от Origin CN-ноги до Destination RU-ноги */
+/* Полный маршрут для клиента (ADR-061):
+   origin CN-ноги → граница (destination CN / origin RU, без дублей) → Customs Clearance RU-ноги → destination RU-ноги.
+   Пустые куски пропускаем, соседние повторы схлопываем. */
 function clientRouteTxt() {
   const cn = cnLeg(), ru = ruLeg();
-  const from = cn && cn.fields && cn.fields.origin ? String(cn.fields.origin) : '';
-  const to = ru && ru.fields && ru.fields.destination ? String(ru.fields.destination) : '';
-  if (!from && !to) return '';
-  let r = from && to ? from + ' → ' + to : (from || to);
-  if (ST.border) r += ' (via ' + ST.border + ')';
-  return r;
+  const cf = (cn && cn.fields) || {};
+  const rf = (ru && ru.fields) || {};
+  const parts = [
+    cf.origin,
+    cf.destination || rf.origin || ST.border,
+    rf.customsPoint,
+    rf.destination
+  ];
+  const out = [];
+  parts.forEach(v => {
+    const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    if (!s) return;
+    if (out.length && out[out.length - 1].toLowerCase() === s.toLowerCase()) return;
+    out.push(s);
+  });
+  return out.join(' → ');
 }
 /* Собирает содержимое для клиента: список секций {title, rows:[label, html, total]}.
    Порядок (ADR-061): шапка → сводка (маршрут, транзит, срок, стоимость) → детали ног → услуги. */
