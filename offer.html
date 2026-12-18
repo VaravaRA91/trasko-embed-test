@@ -467,6 +467,7 @@ function mockReply(action, extra) {
         border: mockOfferBorder(),
         validUntil: null,
         date: '2026-12-18',
+        number: '2626-1',
         cargo: { incoterms: 'DAP', name: 'Household appliances', hsCode: '8418 10 800',
                  places: 24, weightKg: 18500, volumeM3: 62.5 }
       },
@@ -753,7 +754,7 @@ function renderHeader() {
   const sub = [];
   const opt = optionTitle();
   if (opt) sub.push(opt);
-  if (offerShortNo()) sub.push('Offer #' + offerShortNo());
+  if (offerNumberLabel()) sub.push(offerNumberLabel());
   if (offerDateText()) sub.push('Offer date: ' + offerDateText());
   const ms = $('metaSub');
   if (ms) { ms.textContent = sub.join(' · '); ms.style.display = sub.length ? '' : 'none'; }
@@ -829,11 +830,17 @@ function offerDateText() {
   const p = new Date(d);
   return isNaN(p) ? d : dmy(p.toISOString());
 }
-/* Номер оффера = ID страницы в Notion; компактно — первые 8 символов без дефисов */
-function offerShortNo() {
+/* Номер оффера: поле Offer# из Notion (offer.number); пустое — запас: первые 8 символов pageId без дефисов */
+function offerNumberText() {
   const o = ST.offer || {};
+  const n = String(o.number == null ? '' : o.number).trim().replace(/^#+\s*/, '');
+  if (n) return n;
   const id = String(o.pageId || CTX.pageId || '').replace(/-/g, '');
   return id ? id.slice(0, 8) : '';
+}
+function offerNumberLabel() {
+  const n = offerNumberText();
+  return n ? 'Offer #' + n : '';
 }
 /* Заголовок опции: режимы ног по порядку через ' + '; у RU-ноги Road - FTL показываем как FTL */
 function optionTitle() {
@@ -902,7 +909,7 @@ function clientSections() {
   push(head, 'Offer', esc(o.name || o.orderNumber || ''));
   const opt = optionTitle();
   if (opt) push(head, 'Option', esc(opt));
-  if (offerShortNo()) push(head, 'Offer no.', esc(offerShortNo()));
+  if (offerNumberLabel()) push(head, 'Offer no.', esc(offerNumberLabel()));
   if (offerDateText()) push(head, 'Offer date', esc(offerDateText()));
   if (ST.border) push(head, 'Gateway / Border', esc(ST.border));
   cargoRows().forEach(r => head.push(r));
@@ -987,7 +994,7 @@ function clientText() {
   const head = ['Commercial offer: ' + (o.name || o.orderNumber || '')];
   const opt = optionTitle();
   if (opt) head.push('Option: ' + opt);
-  if (offerShortNo()) head.push('Offer no.: ' + offerShortNo());
+  if (offerNumberLabel()) head.push('Offer no.: ' + offerNumberLabel());
   if (offerDateText()) head.push('Offer date: ' + offerDateText());
   if (ST.border) head.push('Gateway / Border: ' + ST.border);
   cargoRows().forEach(r => {
