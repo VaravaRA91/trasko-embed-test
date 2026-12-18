@@ -467,7 +467,7 @@ function mockReply(action, extra) {
         border: mockOfferBorder(),
         validUntil: null,
         date: '2026-12-18',
-        number: '2626-1',
+        number: 'OFFT-18',
         cargo: { incoterms: 'DAP', name: 'Household appliances', hsCode: '8418 10 800',
                  places: 24, weightKg: 18500, volumeM3: 62.5 }
       },
@@ -839,8 +839,7 @@ function offerNumberText() {
   return id ? id.slice(0, 8) : '';
 }
 function offerNumberLabel() {
-  const n = offerNumberText();
-  return n ? 'Offer #' + n : '';
+  return offerNumberText();
 }
 /* Заголовок опции: режимы ног по порядку через ' + '; у RU-ноги Road - FTL показываем как FTL */
 function optionTitle() {
