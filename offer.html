@@ -1245,9 +1245,6 @@ function blocksFor(leg) {
     if (isNum(f.waitingRatePerDay)) {
       push(rows, 'Detention', money(f.waitingRatePerDay, f.waitingCurrency || c) + ' per truck per day after free time');
     }
-    if (f.guaranteeStatus || isNum(f.guaranteeAmount)) {
-      push(rows, 'Guarantee', esc([f.guaranteeStatus, money(f.guaranteeAmount, c)].filter(Boolean).join(' · ')));
-    }
     push(rows, 'Freight total', money(f.cost, c), true);
     return [{ title: 'FTL · international part', rows: rows }];
   }
