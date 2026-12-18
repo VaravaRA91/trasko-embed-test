@@ -535,7 +535,7 @@ function buildMockLegs() {
       customsPoint: 'Chelyabinsk', estimatedTtLow: 10, estimatedTtHigh: 14,
       rateValidUntil: '2026-12-20', freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
       waitingRatePerDay: 1500, waitingCurrency: 'CNY',
-      guaranteeStatus: 'Charged on top, 0.1% of cargo value',
+      guaranteeStatus: 'Charged on top, 0.1% of cargo value', guaranteeTariff: 0.01,
       includedServices: ['International transportation freight to TSW', 'Transit declaration',
         'Navigation E-Seal', 'Import Customs Clearance fee', 'Local charges at TSW'],
       excludedServices: ['Customs Transit Guarantee fee 0.1% of cargo value',
@@ -856,8 +856,8 @@ function clientSections() {
   const inc = [], exc = [];
   ST.legs.forEach(l => {
     const f = l.fields || {};
-    (f.includedServices || []).forEach(s => { if (inc.indexOf(s) < 0) inc.push(s); });
-    (f.excludedServices || []).forEach(s => { if (exc.indexOf(s) < 0) exc.push(s); });
+    (f.includedServices || []).forEach(s => { const v = svcLabel(s, f); if (inc.indexOf(v) < 0) inc.push(v); });
+    (f.excludedServices || []).forEach(s => { const v = svcLabel(s, f); if (exc.indexOf(v) < 0) exc.push(v); });
   });
   if (inc.length) sections.push({ title: 'Included', rows: inc.map(s => [null, esc(s)]) });
   if (exc.length) sections.push({ title: 'Not included', rows: exc.map(s => [null, esc(s)]) });
@@ -938,8 +938,8 @@ function clientText() {
   const inc = [], exc = [];
   ST.legs.forEach(l => {
     const f = l.fields || {};
-    (f.includedServices || []).forEach(s => { if (inc.indexOf(s) < 0) inc.push(s); });
-    (f.excludedServices || []).forEach(s => { if (exc.indexOf(s) < 0) exc.push(s); });
+    (f.includedServices || []).forEach(s => { const v = svcLabel(s, f); if (inc.indexOf(v) < 0) inc.push(v); });
+    (f.excludedServices || []).forEach(s => { const v = svcLabel(s, f); if (exc.indexOf(v) < 0) exc.push(v); });
   });
   if (inc.length) out.push('Included:\n' + inc.map(s => '- ' + s).join('\n'));
   if (exc.length) out.push('Not included:\n' + exc.map(s => '- ' + s).join('\n'));
@@ -1170,8 +1170,17 @@ function verdictBlock(leg) {
   }
   return '';
 }
+/* Название услуги гарантии в списках услуг (ADR-061, уточнение 18.12.2026):
+   если у ноги есть Guarantee tariff, % > 0 — пишем «Guarantee fee (X%)» вместо длинного имени. */
+function svcLabel(s, f) {
+  const t = f && f.guaranteeTariff;
+  if (/^customs transit guarantee fee/i.test(String(s || '').trim()) && isNum(t) && +t > 0) {
+    return 'Guarantee fee (' + fmt(t) + '%)';
+  }
+  return s;
+}
 function svcBox(f) {
-  const inc = f.includedServices || [], exc = f.excludedServices || [];
+  const inc = (f.includedServices || []).map(s => svcLabel(s, f)), exc = (f.excludedServices || []).map(s => svcLabel(s, f));
   if (!inc.length && !exc.length) return '';
   const ul = list => list.length
     ? list.map(s => '<li>' + esc(s) + '</li>').join('')
