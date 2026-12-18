@@ -1190,7 +1190,6 @@ function blocksFor(leg) {
   if (leg.legType === 'CN Leg') {
     const delivery = [], border = [];
     push(delivery, 'Route', routeTxt(f));
-    push(delivery, 'Transport', (leg.mode || []).join(' · '));
     push(delivery, 'Transit', ttTxt(f));
     push(delivery, 'Agent', esc(f.selectedAgent));
     push(delivery, 'Fapiao transport', esc(f.fapiaoTransport));
@@ -1235,7 +1234,6 @@ function blocksFor(leg) {
   }
   /* Extra Leg: показываем всё, что реально записано, без придуманных блоков */
   const rows = [];
-  push(rows, 'Transport', (leg.mode || []).join(' · '));
   FIELDS.forEach(k => {
     if (k === 'includedServices' || k === 'excludedServices' || k === 'comment' || k === 'ask') return;
     const v = f[k];
