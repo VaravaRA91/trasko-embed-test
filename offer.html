@@ -792,22 +792,43 @@ function textFromHtml(html) {
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
 }
-/* Ð¡Ð¾Ð±Ð¸Ñ€Ð°ÐµÑ‚ ÑÐ¾Ð´ÐµÑ€Ð¶Ð¸Ð¼Ð¾Ðµ Ð´Ð»Ñ ÐºÐ»Ð¸ÐµÐ½Ñ‚Ð°: ÑÐ¿Ð¸ÑÐ¾Ðº ÑÐµÐºÑ†Ð¸Ð¹ {title, rows:[label, html, total]} */
+/* Собирает содержимое для клиента: список секций {title, rows:[label, html, total]} */
+/* Общий маршрут для клиента: от Origin CN-ноги до Destination RU-ноги */
+function clientRouteTxt() {
+  const cn = cnLeg(), ru = ruLeg();
+  const from = cn && cn.fields && cn.fields.origin ? String(cn.fields.origin) : '';
+  const to = ru && ru.fields && ru.fields.destination ? String(ru.fields.destination) : '';
+  if (!from && !to) return '';
+  let r = from && to ? from + ' → ' + to : (from || to);
+  if (ST.border) r += ' (via ' + ST.border + ')';
+  return r;
+}
+/* Собирает содержимое для клиента: список секций {title, rows:[label, html, total]}.
+   Порядок (ADR-061): шапка → сводка (маршрут, транзит, срок, стоимость) → детали ног → услуги. */
 function clientSections() {
   const o = ST.offer || {};
   const sections = [];
   const head = [];
   push(head, 'Offer', esc(o.name || o.orderNumber || ''));
   if (ST.border) push(head, 'Gateway / Border', esc(ST.border));
-  if (minValid()) push(head, 'Valid until', dmy(minValid()));
-  const tt = totalTransitTxt();
-  if (tt) push(head, 'Transit', esc(tt));
   if (head.length) sections.push({ title: 'Commercial offer', rows: head });
+
+  /* Сводка — первым блоком после шапки: условия и стоимость. */
+  const sum = [];
+  const route = clientRouteTxt();
+  if (route) push(sum, 'Route', esc(route));
+  const tt = totalTransitTxt();
+  if (tt) push(sum, 'Transit', esc(tt));
+  if (minValid()) push(sum, 'Rate valid until', dmy(minValid()));
+  const costArr = costLines();
+  costArr.forEach(l => push(sum, l.label, money(l.amount, CURRENCY)));
+  if (costArr.length) push(sum, 'Total cost', money(totalCost(), CURRENCY), true);
+  if (sum.length) sections.push({ title: 'Summary', rows: sum });
 
   ST.legs.forEach(leg => {
     const mode = (leg.mode && leg.mode.length) ? ' — ' + leg.mode.join(' · ') : '';
     const blocks = clientBlocks(leg);
-    blocks.forEach((b, i) => {
+    blocks.forEach(b => {
       sections.push({
         title: (leg.legType || 'Leg') + mode + (blocks.length > 1 ? ' · ' + b.title : ''),
         rows: b.rows
@@ -815,7 +836,7 @@ function clientSections() {
     });
   });
 
-  /* ÑÑ Ð»ÑÐ³Ð¸: Included / Not included */
+  /* Услуги: Included / Not included */
   const inc = [], exc = [];
   ST.legs.forEach(l => {
     const f = l.fields || {};
@@ -824,17 +845,10 @@ function clientSections() {
   });
   if (inc.length) sections.push({ title: 'Included', rows: inc.map(s => [null, esc(s)]) });
   if (exc.length) sections.push({ title: 'Not included', rows: exc.map(s => [null, esc(s)]) });
-
-  /* ÑÐ²Ð¾Ð´ÐºÐ° ÑÑÐ¾Ð¸Ð¼Ð¾ÑÑÐ¸ */
-  const cost = costLines().map(l => [l.label, money(l.amount, CURRENCY)]);
-  if (cost.length) {
-    cost.push(['Total cost', money(totalCost(), CURRENCY), true]);
-    sections.push({ title: 'Cost', rows: cost });
-  }
   return sections;
 }
 
-/* Ð¢Ð°Ð±Ð»Ð¸Ñ†Ð° Ð´Ð»Ñ Word: Ð²ÑÑ ÑÑÐ¸Ð»Ð¸ Ð²Ð½ÑÑÑÐ¸ (Ð·Ð¾Ð½Ñ Word Ð¸Ð³Ð½Ð¾ÑÐ¸ÑÑÐµÑ CSS ÐºÐ»Ð°ÑÑÐ¾Ð²) */
+/* Таблица для Word: все стили внутри (зоны Word игнорирует CSS-классы) */
 function clientTableHTML() {
   const sections = clientSections();
   const TD  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px"';
@@ -853,7 +867,7 @@ function clientTableHTML() {
       const htmlVal = isTotal ? '<b>' + val + '</b>' : val;
       if (!label) {
         body += '<tr><td colspan="2" ' + TD + '>' + htmlVal + '</td></tr>';
-      } else if (r[0] === 'Route' || r[0] === 'Trucks' || r[0] === 'Free time' || r[0] === 'Guarantee' || r[0] === 'Detention' || r[0] === 'Offer' || r[0] === 'Gateway / Border' || r[0] === 'Valid until' || r[0] === 'Transit') {
+      } else if (r[0] === 'Route' || r[0] === 'Trucks' || r[0] === 'Free time' || r[0] === 'Guarantee' || r[0] === 'Detention' || r[0] === 'Offer' || r[0] === 'Gateway / Border' || r[0] === 'Valid until' || r[0] === 'Rate valid until' || r[0] === 'Transit') {
         body += '<tr><td ' + (isTotal ? TTK : TK) + '>' + esc(label) + '</td><td ' + TD + '>' + htmlVal + '</td></tr>';
       } else {
         body += '<tr><td ' + (isTotal ? TTK : TK) + '>' + esc(label) + '</td><td ' + (isTotal ? TNT : TN) + '>' + htmlVal + '</td></tr>';
@@ -863,16 +877,26 @@ function clientTableHTML() {
   return '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%;max-width:760px">' + body + '</table>';
 }
 
-/* Ð¢Ðµ Ð¶Ðµ Ð´Ð°Ð½Ð½ÑÐµ ÑÐµÐºÑÑÐ¾Ð¼: Ð°Ð±Ð·Ð°Ñ†Ð°Ð¼Ð¸, Ð±ÐµÐ· Ð»Ð¸ÑÐ½Ð¸Ñ Ð´Ð»Ñ ÐºÐ»Ð¸ÐµÐ½ÑÐ°. */
+/* см. ADR-061 */
 function clientText() {
   const o = ST.offer || {};
   const out = [];
   const head = ['Commercial offer: ' + (o.name || o.orderNumber || '')];
   if (ST.border) head.push('Gateway / Border: ' + ST.border);
-  if (minValid()) head.push('Valid until: ' + dmy(minValid()));
-  const tt = totalTransitTxt();
-  if (tt) head.push('Transit: ' + tt);
   out.push(head.join('\n'));
+
+  /* Сводка — первым абзацем после шапки: условия и стоимость. */
+  const sum = [];
+  const route = clientRouteTxt();
+  if (route) sum.push('Route: ' + route);
+  const tt = totalTransitTxt();
+  if (tt) sum.push('Transit: ' + tt);
+  if (minValid()) sum.push('Rate valid until: ' + dmy(minValid()));
+  const costArr = costLines();
+  costArr.forEach(l => sum.push(l.label + ': ' + money(l.amount, CURRENCY)));
+  if (costArr.length) sum.push('Total cost: ' + money(totalCost(), CURRENCY));
+  if (sum.length) out.push(sum.join('\n'));
+
   ST.legs.forEach(leg => {
     const mode = (leg.mode && leg.mode.length) ? ' — ' + leg.mode.join(' · ') : '';
     const blocks = clientBlocks(leg);
@@ -895,19 +919,13 @@ function clientText() {
   });
   if (inc.length) out.push('Included:\n' + inc.map(s => '- ' + s).join('\n'));
   if (exc.length) out.push('Not included:\n' + exc.map(s => '- ' + s).join('\n'));
-  const cost = costLines();
-  if (cost.length) {
-    const lines = cost.map(l => l.label + ': ' + money(l.amount, CURRENCY));
-    lines.push('Total cost: ' + money(totalCost(), CURRENCY));
-    out.push(lines.join('\n'));
-  }
   return out.join('\n\n');
 }
 
 function clearCurrentSelection() {
   try { const sel = window.getSelection(); if (sel) sel.removeAllRanges(); } catch (e) {}
 }
-/* ÐšÐ¾Ð¿Ð¸Ñ Ñ Ð² Ð±ÑÑÐµÑ Ð¸ HTML (ÑÐ·Ð±Ð¸ÑÐ°ÐµÑÑÑ Ð² Word ÑÐ°Ð±Ð»Ð¸ÑÐµÐ¹), Ð¸ ÑÐµÐºÑÑ. */
+/* Копирует в буфер и HTML (вставляется в Word таблицей), и текст. */
 function copyRich(html, text, done) {
   const fallback = () => {
     const holder = document.createElement('div');
