@@ -876,6 +876,14 @@ function clientTableHTML() {
   let body = '';
   sections.forEach(s => {
     body += '<tr><td colspan="2" ' + SEC + '>' + esc(s.title) + '</td></tr>';
+    /* Услуги — настоящие пункты списка (ul/li), чтобы в Word их было легко править (ADR-061). */
+    if (s.title === 'Included' || s.title === 'Not included') {
+      const items = s.rows.map(r =>
+        '<li style="margin:0 0 3px 0;font-family:Arial,Helvetica,sans-serif;font-size:12.5px">' +
+        (r[1] == null ? '' : r[1]) + '</li>').join('');
+      body += '<tr><td colspan="2" ' + TD + '><ul style="margin:0;padding-left:18px">' + items + '</ul></td></tr>';
+      return;
+    }
     s.rows.forEach(r => {
       const label = r[0] == null ? '' : r[0];
       const isTotal = !!r[2];
