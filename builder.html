@@ -16,8 +16,12 @@
 
   Экран (вариант C — «Один экран»; выбран владельцем 18.12.2026):
     1. Шапка заявки: номер, название, точки, стоимость груза, Refresh.
-    2. Сверху — офферы в работе (из request.state): ноги со статусами, ссылка «Open pulpit ↗»;
-       подтверждённые — строкой ниже.
+    2. Блок Offers (ADR-068, F1-26): пилюли-фильтр All · Created · In work · Approved · Cancelled
+       с числами, ниже один список. Карточка одна на все группы: цветная полоса слева
+       (серая — Created, синяя — In work, зелёная — Approved, красная — Cancelled),
+       заголовок, подстрочник, чипсы ног, статус, Open pulpit ↗.
+       Заголовок — бейдж режима + ключевая точка (FTL Alashankou), если request.state
+       отдаёт serviceType и variantKey (F0-21); полей нет — name как есть, без бейджа.
     3. Режимы — строкой пилюль: FTL работает, остальные помечены «·» (наборов ног для них в контракте нет).
     4. В FTL — плитки наборов ног: название, описание словами, цепочка этапов
        (красный — CN-менеджер, синий — RU-менеджер), число ног.
@@ -64,6 +68,11 @@
     --cn:#94504a; --cn-bg:#f7eae7; --cn-line:#e2c8c3; --cn-bar:#9d5249;
     --ru:#3f5f8f; --ru-bg:#e9eef7; --ru-line:#c3d2e6; --ru-bar:#46679b;
     --ok:#22684a; --ok-bg:#e5f2ea; --warn:#8a5a17; --warn-bg:#f7ecdc; --bad:#8a3b3b; --bad-bg:#fdf1f1;
+    /* группы офферов (ADR-068): создан / в работе / апрув / отменено */
+    --created-bar:#8b8f96; --created-bg:#f1f1ef;
+    --work-bar:#3f5f8f; --work-bg:#e9eef7;
+    --green-bar:#2f7d55; --green-bg:#e7f3ec;
+    --red-bar:#9a4a4a; --red-bg:#fbeeee;
   }
   body{margin:0;background:#f6f6f4;color:var(--ink);
     font:14px/1.5 "Segoe UI",Calibri,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;
@@ -84,28 +93,54 @@
   .rbtn:active{transform:scale(.97)}
   .empty{font-size:12.5px;color:#9b9a97;padding:8px 0}
 
-  /* офферы в работе — компактная таблица */
-  .work{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:14px;overflow:hidden}
-  .work-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
-  .work-h h2{font-size:12.5px;font-weight:700;margin:0;color:var(--brand);text-transform:uppercase;letter-spacing:.05em}
-  .work-h .cnt{font-size:11px;background:var(--brand-soft);color:var(--brand);border-radius:10px;padding:1px 8px}
-  .wrow{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid #f0f0ee;flex-wrap:wrap;
-    animation:rowIn .26s ease-out both}
-  .wrow:last-child{border-bottom:0}
-  .wrow.fresh{animation:rowIn .26s ease-out both, fresh 1.6s ease-out}
-  .wrow .wname{font-size:13px;font-weight:700;color:var(--brand);min-width:190px}
-  .wrow .wlegs{display:flex;gap:6px;flex-wrap:wrap;flex:1}
-  .wrow .go{margin-left:auto}
-  .chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap;background:#f1f0ee;color:#5f5e5b;
+  /* блок Offers (ADR-068): пилюли-фильтр + одна компактная карточка на все группы */
+  .panel{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:12px;overflow:hidden}
+  .panel-h{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line)}
+  .panel-h h2{font-size:11px;font-weight:700;margin:0;color:var(--brand);text-transform:uppercase;letter-spacing:.05em}
+  .panel-h .cnt{font-size:10px;background:var(--brand-soft);color:var(--brand);border-radius:10px;padding:0 6px}
+  .ofilters{display:flex;gap:5px;flex-wrap:wrap;padding:7px 12px;border-bottom:1px solid var(--line);background:#fff}
+  .of{border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 9px;font:inherit;font-size:11px;
+    font-weight:600;color:#4b5563;cursor:pointer;
+    transition:background-color .18s ease,color .18s ease,border-color .18s ease,transform .1s ease}
+  .of:hover{border-color:#b9c7dd}
+  .of:active{transform:scale(.98)}
+  .of.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .of .num{font-weight:500;opacity:.75;margin-left:3px}
+  .oc{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 10px;border-bottom:1px solid #f0f0ee;
+    border-left:3px solid var(--created-bar);background:#fff;flex-wrap:wrap;line-height:1.3;
+    animation:rowIn .26s ease-out both;transition:background-color .16s ease,transform .16s ease,box-shadow .16s ease}
+  .oc:last-child{border-bottom:0}
+  .oc:hover{background:#fcfcfb;transform:translateY(-1px);box-shadow:0 1px 5px rgba(31,56,100,.07)}
+  .oc.g-work{border-left-color:var(--work-bar)}
+  .oc.g-created{border-left-color:var(--created-bar)}
+  .oc.g-approved{border-left-color:var(--green-bar)}
+  .oc.g-cancelled{border-left-color:var(--red-bar)}
+  .oc.fresh{animation:rowIn .26s ease-out both, fresh 1.6s ease-out}
+  .oc .who{min-width:165px}
+  .otitle{font-size:12.5px;font-weight:700;color:var(--brand);line-height:1.25}
+  .osub{font-size:10.5px;color:var(--muted);line-height:1.25}
+  .otll{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .oc .legs{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+  .oc .go{margin-left:auto}
+  .ochip{display:inline-block;font-size:10px;padding:1px 6px;border-radius:20px;white-space:nowrap;background:#f1f0ee;color:#5f5e5b;line-height:1.6;
     transition:background-color .15s ease,color .15s ease}
-  .chip.ok{background:var(--ok-bg);color:var(--ok)}
-  .chip.warn{background:var(--warn-bg);color:var(--warn)}
-  .openlink{font-size:12.5px;font-weight:600;color:var(--accent);text-decoration:none;white-space:nowrap}
+  .ochip.ok{background:var(--ok-bg);color:var(--ok)}
+  .ochip.warn{background:var(--warn-bg);color:var(--warn)}
+  .ochip.work{background:var(--work-bg);color:var(--work-bar)}
+  .ochip.created{background:var(--created-bg);color:var(--created-bar)}
+  .ochip.appr{background:var(--green-bg);color:var(--green-bar)}
+  .ochip.canc{background:var(--red-bg);color:var(--red-bar)}
+  .obadge{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.04em;padding:1px 5px;border-radius:3px;
+    text-transform:uppercase;line-height:1.5}
+  .m-ftl{background:#e9eef7;color:#2f5a95}
+  .m-rail{background:#f0e9f7;color:#6b4a8f}
+  .m-air{background:#e4f2f3;color:#1f6f78}
+  .m-sea{background:#e3eef6;color:#25658c}
+  .m-other{background:#f1f1ef;color:#5f5e5b}
+  .oempty{font-size:11.5px;color:#9b9a97;padding:7px 12px}
+  .openlink{font-size:11.5px;font-weight:600;color:var(--accent);text-decoration:none;white-space:nowrap}
   .openlink:hover{text-decoration:underline}
-  .nolink{font-size:11.5px;color:#9b9a97}
-  .approved{padding:8px 14px;font-size:12px;color:var(--muted);background:#fafaf9;border-top:1px solid #f0f0ee}
-  .approved a{color:var(--accent);text-decoration:none}
-  .approved a:hover{text-decoration:underline}
+  .nolink{font-size:10.5px;color:#9b9a97}
 
   /* пилюли режимов */
   .pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
@@ -299,11 +334,29 @@ const hhmm = iso => {
   if (isNaN(d)) return String(iso || '');
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 };
-function chipCls(s) {
-  if (!s) return 'chip';
-  if (/submitted|approved/i.test(s)) return 'chip ok';
-  if (/in progress/i.test(s)) return 'chip warn';
-  return 'chip';
+function legChipClass(s) {
+  if (!s) return 'ochip created';
+  if (/submitted|approved/i.test(s)) return 'ochip ok';
+  if (/in progress/i.test(s)) return 'ochip warn';
+  return 'ochip created';
+}
+/* Группы офферов по ADR-068. */
+function offerGroup(o) {
+  const st = String((o && o.status) || '').toLowerCase();
+  if (/rejected|expired|cancel/.test(st)) return 'cancelled';
+  if (/approved|released|sales|client|selected/.test(st)) return 'approved';
+  const anyStarted = ((o && o.legs) || []).some(l => !/^not started$|^$/i.test(String(l.status || '').trim()));
+  if (/^draft$/.test(st) && !anyStarted) return 'created';
+  return 'work';
+}
+const GROUP_CHIP = { work:'work', created:'created', approved:'appr', cancelled:'canc' };
+function modeBadgeClass(mode) {
+  const m = String(mode || '').toUpperCase();
+  if (m === 'FTL' || m === 'LTL') return 'm-ftl';
+  if (m === 'RAIL' || m === 'RAIL+SEA') return m === 'RAIL' ? 'm-rail' : 'm-sea';
+  if (m === 'AIR') return 'm-air';
+  if (m === 'SEA') return 'm-sea';
+  return 'm-other';
 }
 function toast(t) {
   const el = $('toast'); if (!el) return;
@@ -331,7 +384,8 @@ const ST = {
   mode: 'FTL',
   lastMode: '',
   selVariant: null,
-  fresh: []
+  fresh: [],
+  offerFilter: 'all'
 };
 
 /* Режимы: пока в контракте только FTL (ADR-014). */
@@ -440,6 +494,7 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Alashankou',
       status: 'Approved',
       border: 'Alashankou',
+      serviceType: 'FTL', variantKey: 'Alashankou',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-alashankou&token=offer_demo1',
       legs: [
         { legType: 'CN Leg', status: 'Approved', version: 1 },
@@ -451,10 +506,35 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Manzhouli',
       status: 'Draft',
       border: 'Manzhouli',
+      serviceType: 'FTL', variantKey: 'Manzhouli',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-manzhouli&token=offer_demo2',
       legs: [
         { legType: 'CN Leg', status: 'In progress', version: 0 },
         { legType: 'RU Leg', status: 'Not started', version: 0 }
+      ]
+    },
+    {
+      offerPageId: 'mock-offer-horgos',
+      name: 'ORD-2720 · FTL via Horgos',
+      status: 'Draft',
+      border: 'Horgos',
+      serviceType: 'FTL', variantKey: 'Horgos',
+      url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-horgos&token=offer_demo3',
+      legs: [
+        { legType: 'CN Leg', status: 'Not started', version: 0 },
+        { legType: 'RU Leg', status: 'Not started', version: 0 }
+      ]
+    },
+    {
+      offerPageId: 'mock-offer-suifenhe',
+      name: 'ORD-2720 · FTL via Suifenhe',
+      status: 'Rejected by Client',
+      border: 'Suifenhe',
+      serviceType: 'FTL', variantKey: 'Suifenhe',
+      url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-suifenhe&token=offer_demo4',
+      legs: [
+        { legType: 'CN Leg', status: 'Approved', version: 1 },
+        { legType: 'RU Leg', status: 'Approved', version: 1 }
       ]
     }
   ];
@@ -497,6 +577,7 @@ function mockReply(action, extra) {
         name: 'ORD-2720 · FTL via ' + b,
         status: 'Draft',
         border: b,
+        serviceType: 'FTL', variantKey: b,
         url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-' + slug + '&token=offer_mock_' + slug,
         legs: [
           { legType: 'CN Leg', status: 'Not started', version: 0 },
@@ -557,7 +638,9 @@ function normOffers(raw) {
     legs: Array.isArray(o.legs) ? o.legs.map(l => ({
       legType: l.legType || l.type || 'Leg',
       status: l.status || ''
-    })) : []
+    })) : [],
+    serviceType: o.serviceType || o.service_type || '',
+    variantKey: o.variantKey || o.variant_key || ''
   }));
 }
 function applyState(r) {
@@ -756,40 +839,73 @@ function renderAll() {
   }
   $('content').innerHTML =
     (ST.error ? '<div class="strip bad"><b>' + esc(ST.error.code || 'ERROR') + '</b> · ' + esc(ST.error.message || '') + '</div>' : '') +
-    '<div id="work"></div>' +
+    '<div id="offers"></div>' +
     '<div id="pills"></div>' +
     '<div id="modeBody"></div>';
-  renderWork();
+  renderOffers();
   renderPills();
   renderModeBody();
 }
 
-function renderWork() {
-  const work = ST.offers.filter(o => !/approved/i.test(o.status || ''));
-  const approved = ST.offers.filter(o => /approved/i.test(o.status || ''));
-  const rows = work.map(o => {
-    const legs = o.legs.map(l =>
-      '<span class="' + chipCls(l.status) + '">' + esc(l.legType) + (l.status ? ' · ' + esc(l.status) : '') + '</span>').join('');
-    const link = o.url
-      ? '<a class="openlink" href="' + esc(o.url) + '" target="_blank" rel="noopener">Open pulpit ↗</a>'
-      : '<span class="nolink">no pulpit link yet</span>';
-    const fresh = ST.fresh.some(b => String(b).toLowerCase() === String(o.border || '').toLowerCase());
-    return '<div class="wrow' + (fresh ? ' fresh' : '') + '">' +
-      '<div class="wname">' + esc(o.name || o.pageId || 'Offer') + '</div>' +
-      '<div class="wlegs">' + (legs || '<span class="nolink">no legs yet</span>') + '</div>' +
-      '<span class="' + chipCls(o.status) + '">' + esc(o.status || 'no status') + '</span>' +
-      '<span class="go">' + link + '</span>' +
+/* ── блок Offers (ADR-068): пилюли-фильтр + один список карточек ── */
+function offerTitleHTML(o) {
+  const mode = String(o.serviceType || '').trim();
+  const key = String(o.variantKey || '').trim();
+  const name = o.name || o.pageId || 'Offer';
+  if (mode && key) {
+    return '<div class="otll"><span class="obadge ' + modeBadgeClass(mode) + '">' + esc(mode) + '</span>' +
+      '<span class="otitle">' + esc(key) + '</span></div>' +
+      '<div class="osub">' + esc(name) + '</div>';
+  }
+  /* полей F0-21 ещё нет — name как есть; есть только режим — показываем бейдж */
+  return '<div class="otll">' +
+      (mode ? '<span class="obadge ' + modeBadgeClass(mode) + '">' + esc(mode) + '</span>' : '') +
+      '<span class="otitle">' + esc(name) + '</span></div>' +
+    (key ? '<div class="osub">' + esc(key) + '</div>' : '');
+}
+
+function offerCardHTML(o) {
+  const g = offerGroup(o);
+  const legs = (o.legs || []).map(l =>
+    '<span class="' + legChipClass(l.status) + '">' + esc(l.legType) + (l.status ? ' · ' + esc(l.status) : '') + '</span>').join('');
+  const link = o.url
+    ? '<a class="openlink" href="' + esc(o.url) + '" target="_blank" rel="noopener">Open pulpit ↗</a>'
+    : '<span class="nolink">no pulpit link yet</span>';
+  const fresh = ST.fresh.some(b => String(b).toLowerCase() === String(o.border || '').toLowerCase());
+  return '<div class="oc g-' + g + (fresh ? ' fresh' : '') + '">' +
+    '<div class="who">' + offerTitleHTML(o) + '</div>' +
+    '<div class="legs">' + (legs || '<span class="nolink">no legs yet</span>') + '</div>' +
+    '<span class="ochip ' + GROUP_CHIP[g] + '">' + esc(o.status || 'no status') + '</span>' +
+    '<span class="go">' + link + '</span>' +
+  '</div>';
+}
+
+function renderOffers() {
+  const el = $('offers'); if (!el) return;
+  const counts = { created:0, work:0, approved:0, cancelled:0 };
+  ST.offers.forEach(o => { counts[offerGroup(o)]++; });
+  const total = ST.offers.length;
+  const tabs = [
+    { id:'all', label:'All', n: total },
+    { id:'created', label:'Created', n: counts.created },
+    { id:'work', label:'In work', n: counts.work },
+    { id:'approved', label:'Approved', n: counts.approved },
+    { id:'cancelled', label:'Cancelled', n: counts.cancelled }
+  ];
+  if (!tabs.some(t => t.id === ST.offerFilter)) ST.offerFilter = 'all';
+  const filters = tabs.map(t =>
+    '<button class="of' + (ST.offerFilter === t.id ? ' on' : '') + '" data-filter="' + t.id + '">' +
+      t.label + '<span class="num">' + t.n + '</span></button>').join('');
+  const list = ST.offerFilter === 'all' ? ST.offers : ST.offers.filter(o => offerGroup(o) === ST.offerFilter);
+  const body = list.length
+    ? list.map(offerCardHTML).join('')
+    : (total ? '<div class="oempty">Nothing in this group yet.</div>' : '<div class="oempty">No offers yet.</div>');
+  el.innerHTML =
+    '<div class="panel">' +
+      '<div class="panel-h"><h2>Offers</h2><span class="cnt">' + total + '</span></div>' +
+      '<div class="ofilters">' + filters + '</div>' +
+      body +
     '</div>';
-  }).join('');
-  const appr = approved.length
-    ? '<div class="approved">Approved (' + approved.length + '): ' +
-      approved.map(o => o.url
-        ? '<a href="' + esc(o.url) + '" target="_blank" rel="noopener">' + esc(o.border || o.name || o.pageId) + ' ↗</a>'
-        : esc(o.border || o.name || o.pageId)).join(' · ') + '</div>'
-    : '';
-  $('work').innerHTML =
-    '<div class="work"><div class="work-h"><h2>Offers in work</h2><span class="cnt">' + work.length + '</span></div>' +
-    (rows || '<div class="empty" style="padding:10px 14px">No offers in work yet.</div>') + appr + '</div>';
 }
 
 function pillsHTML() {
@@ -937,6 +1053,12 @@ function selectVariant(id) {
 }
 
 document.addEventListener('click', e => {
+  const fl = e.target.closest('.of');
+  if (fl) {
+    ST.offerFilter = fl.getAttribute('data-filter') || 'all';
+    renderOffers();
+    return;
+  }
   const p = e.target.closest('.pill');
   if (p) {
     ST.mode = p.getAttribute('data-mode');
