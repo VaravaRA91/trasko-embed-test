@@ -199,12 +199,15 @@
   .sum table.doc tr:first-child td{border-top:0}
   .sum .fhint{padding:0 14px 12px}
 
-  /* кнопки для продаж у подтверждённого оффера (ADR-061) */
-  .tools{border:1px solid var(--line);border-radius:6px;margin-bottom:14px;overflow:hidden}
+  /* копирование для продаж у подтверждённого оффера (ADR-061) */
+  .tools{border:1px solid var(--line);border-radius:6px;margin:16px 0 0;overflow:hidden}
   .tools .sum-head{background:var(--brand);color:#fff;font-size:10.5px;font-weight:700;
     letter-spacing:.08em;text-transform:uppercase;padding:8px 14px}
-  .tools .in{padding:12px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .tools .msg{flex:1;font-size:11.5px;color:var(--muted);min-width:160px}
+  .tools .in{padding:10px 14px}
+  .tools .tline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .tools .tline + .tline{margin-top:8px;padding-top:8px;border-top:1px solid #f0efed}
+  .tools .tlabel{font-size:11.5px;color:var(--muted)}
+  .tools .msg{flex:1;font-size:11.5px;color:var(--muted);min-width:140px}
 
   .qcap{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:7px}
   .quote{border:1px solid var(--line);border-radius:6px;padding:16px 18px;background:#fff}
@@ -1003,12 +1006,20 @@ function setCopyMsg(text, bad) {
 function salesToolsHTML() {
   if (!isOfferConfirmed()) return '';
   return '<div class="tools">' +
-    '<div class="sum-head">For sales · letter to the client</div>' +
+    '<div class="sum-head">Copy the offer</div>' +
     '<div class="in">' +
-      '<button class="btn primary" id="copyClientBtn">Copy for client</button>' +
-      '<button class="btn ghost" id="copyTextClientBtn">Copy as text for client</button>' +
-      '<button class="btn ghost" id="makeWordBtn" disabled title="Not connected yet — letterhead Word comes later (F5-3)">Make Word on letterhead</button>' +
-      '<div class="msg" id="copyMsg"></div>' +
+      '<div class="tline">' +
+        '<button class="btn primary" id="copyClientBtn">Table</button>' +
+        '<button class="btn ghost" id="copyTextClientBtn">Text</button>' +
+        '<button class="btn ghost" id="makeWordBtn" disabled title="Not connected yet — letterhead Word comes later (F5-3)">Word</button>' +
+        '<div class="msg" id="copyMsg"></div>' +
+      '</div>' +
+      '<div class="tline">' +
+        '<span class="tlabel">Chinese version:</span>' +
+        '<button class="btn ghost" disabled title="Chinese version — coming later (F5-6)">Table</button>' +
+        '<button class="btn ghost" disabled title="Chinese version — coming later (F5-6)">Text</button>' +
+        '<button class="btn ghost" disabled title="Chinese version — coming later (F5-6)">Word</button>' +
+      '</div>' +
     '</div>' +
   '</div>';
 }
@@ -1034,7 +1045,6 @@ function stepLegs() {
       '</div>' +
     '</div>' +
     stripHTML() +
-    salesToolsHTML() +
     legsBody();
 }
 function stripHTML() {
@@ -1049,8 +1059,8 @@ function stripHTML() {
 function legsBody() {
   if (ST.loading) return loadingBlock();
   if (ST.error) return errorBlock(ST.error);
-  if (!ST.legs.length) return emptyBlock();
-  return costSummary() + borderMismatchHTML() + ST.legs.map(legCard).join('');
+  if (!ST.legs.length) return emptyBlock() + salesToolsHTML();
+  return costSummary() + borderMismatchHTML() + ST.legs.map(legCard).join('') + salesToolsHTML();
 }
 /* расхождение границ — видно до таблицы итогов, потому что оно ломает сам итог */
 function borderMismatchHTML() {
