@@ -23,7 +23,8 @@
   .ctx .meta{color:var(--muted);font-size:12.5px}
   .right{flex:none;text-align:right}
   .status{display:inline-block;font-size:11.5px;font-weight:500;padding:3px 9px;border-radius:3px;
-    background:#f1f0ee;color:#5f5e5b;white-space:nowrap}
+    background:#f1f0ee;color:#5f5e5b;white-space:nowrap;
+    transition:background-color .15s ease,color .15s ease}
   .status.sub{background:#e5f2ea;color:#22684a}
   .save{font-size:11px;color:#9b9a97;margin-top:5px}
 
@@ -31,16 +32,21 @@
   .body > .card{flex:1;min-width:0}
   .stepper{flex:0 0 166px;display:flex;flex-direction:column;gap:1px;margin:0;position:sticky;top:10px}
   .st{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#9b9a97;width:100%;text-align:left;
-    padding:6px 8px 6px 6px;border-radius:6px;cursor:pointer;border:0;background:none;font-family:inherit}
+    padding:6px 8px 6px 6px;border-radius:6px;cursor:pointer;border:0;background:none;font-family:inherit;
+    transition:background-color .15s ease,color .15s ease}
   .st .dot{width:18px;height:18px;border-radius:50%;background:#f1f0ee;color:#9b9a97;
-    display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600}
+    display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;
+    transition:background-color .15s ease,color .15s ease}
   .st.active{background:var(--brand-soft);color:var(--brand)}
   .st.active .dot{background:var(--brand);color:#fff}
   .st.done{color:#5f5e5b}
   .st.done .dot{background:#dbeddf;color:#22684a}
   .st.locked{cursor:default;opacity:.55}
 
-  .card{border:1px solid var(--line);border-radius:6px;padding:20px 22px;min-height:320px}
+  .card{border:1px solid var(--line);border-radius:6px;padding:20px 22px;min-height:320px;
+    transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+  .card:hover{transform:translateY(-1px);box-shadow:0 2px 8px rgba(31,56,100,.07)}
+  #stage section:not(.hidden){animation:fadeIn .22s ease-out}
   .card h2{font-size:15px;font-weight:700;margin:0 0 4px;color:var(--brand);letter-spacing:.01em}
   .card .lead{color:var(--muted);font-size:12.5px;margin:0 0 18px}
 
@@ -57,13 +63,15 @@
   .grid2 .full{grid-column:1/-1}
 
   select,input,textarea{width:100%;padding:6px 8px;border:1px solid rgba(55,53,47,.16);
-    border-radius:4px;background:#fff;font:inherit;font-size:13px;color:#37352f}
+    border-radius:4px;background:#fff;font:inherit;font-size:13px;color:#37352f;
+    transition:border-color .15s ease,box-shadow .15s ease}
   select:focus,input:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.3);border-color:#2383e2}
   textarea{resize:vertical;min-height:48px}
 
   .seg{display:inline-flex;border:1px solid rgba(55,53,47,.14);border-radius:6px;overflow:hidden;background:#fff}
   .seg button{border:0;background:#fff;padding:6px 14px;font:inherit;font-size:12.5px;line-height:1.25;
-    color:#5f5e5b;cursor:pointer;transition:background .1s}
+    color:#5f5e5b;cursor:pointer;transition:background-color .15s ease,color .15s ease,transform .1s ease}
+  .seg button:active{transform:scale(.98)}
   .seg button + button{border-left:1px solid rgba(55,53,47,.14)}
   .seg button:hover{background:#fbfbfa}
   .seg button.on{background:var(--brand-soft);color:var(--brand);font-weight:600}
@@ -71,8 +79,10 @@
 
   .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
   .chip{border:1px solid rgba(55,53,47,.16);background:#fff;border-radius:20px;
-    padding:1px 8px;font:inherit;font-size:10.5px;color:#787774;cursor:pointer}
+    padding:1px 8px;font:inherit;font-size:10.5px;color:#787774;cursor:pointer;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .1s ease}
   .chip:hover{background:#f1f6fd;border-color:#b8d4f5;color:#2b4f8f}
+  .chip:active{transform:scale(.98)}
 
   .trow{display:grid;grid-template-columns:1fr 54px 118px 24px;gap:6px;margin-bottom:6px;align-items:center}
   .thead{display:grid;grid-template-columns:1fr 72px 168px 26px;gap:6px;margin-bottom:4px}
@@ -84,11 +94,15 @@
   .cblock .f{margin-bottom:6px}
   .cblock .f > label{font-size:11.5px}
   .del{background:#fff;border:1px solid rgba(55,53,47,.16);border-radius:4px;height:29px;
-    cursor:pointer;color:#9b9a97;font-size:14px;line-height:1;padding:0}
-  .del:hover{background:#f7f7f5}
+    cursor:pointer;color:#9b9a97;font-size:14px;line-height:1;padding:0;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .1s ease}
+  .del:hover{background:#f7f7f5;border-color:#c9c7c2;color:#5f5e5b}
+  .del:active{transform:scale(.98)}
   .add{background:#fff;border:1px dashed rgba(55,53,47,.22);border-radius:4px;
-    padding:4px 10px;cursor:pointer;color:#5f5e5b;font:inherit;font-size:12px}
-  .add:hover{background:#f7f7f5}
+    padding:4px 10px;cursor:pointer;color:#5f5e5b;font:inherit;font-size:12px;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .1s ease}
+  .add:hover{background:#f7f7f5;border-color:#c9c7c2}
+  .add:active{transform:scale(.98)}
   .note{background:#f7f7f5;border-radius:4px;padding:7px 10px;font-size:11.5px;color:#5f5e5b;margin-top:6px}
   .note.cap{background:var(--brand-soft);color:var(--brand)}
 
@@ -100,10 +114,11 @@
   .fhint{font-size:11px;color:#9b9a97;line-height:1.35;margin-top:2px}
 
   .svc{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid #f4f4f2}
-  .svc:last-of-type{border-bottom:0}
+  .svc-item:last-child .svc{border-bottom:0}
   .svc .nm{flex:1;font-size:13px}
   .sw{display:inline-flex;border:1px solid rgba(55,53,47,.16);border-radius:20px;overflow:hidden;flex:none;background:#fff}
-  .sw button{border:0;background:#fff;padding:3px 9px;font:inherit;font-size:11.5px;color:#9b9a97;cursor:pointer}
+  .sw button{border:0;background:#fff;padding:3px 9px;font:inherit;font-size:11.5px;color:#9b9a97;cursor:pointer;
+    transition:background-color .15s ease,color .15s ease}
   .sw button.on.in{background:#e5f2ea;color:#22684a;font-weight:600}
   .sw button.on.ex{background:#f7ecdc;color:#8a5a17;font-weight:600}
   .svc .numIn{flex:0 0 92px;text-align:right;padding:3px 7px;font-size:12.5px;margin-right:4px}
@@ -135,10 +150,15 @@
     backdrop-filter:blur(6px);border-top:1px solid #e9e9e7;padding:10px 16px}
   .bar .in{max-width:920px;margin:0;display:flex;align-items:center;gap:8px}
   .bar .msg{flex:1;font-size:11.5px;color:#9b9a97}
-  .btn{border:0;border-radius:5px;padding:7px 13px;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+  .btn{border:0;border-radius:5px;padding:7px 13px;font:inherit;font-size:13px;font-weight:500;cursor:pointer;
+    transition:background-color .16s ease,border-color .15s ease,color .15s ease,transform .1s ease,box-shadow .16s ease}
   .btn.primary{background:var(--brand);color:#fff}
+  .btn.primary:not(:disabled):hover{background:#17305a;box-shadow:0 1px 4px rgba(31,56,100,.35)}
+  .btn.primary:not(:disabled):active{transform:scale(.98)}
   .btn.primary:disabled{background:#e3e3e1;color:#9b9a97;cursor:not-allowed}
   .btn.ghost{background:#fff;border:1px solid rgba(55,53,47,.16);color:#37352f}
+  .btn.ghost:not(:disabled):hover{background:#f7f7f5;border-color:#c9c7c2}
+  .btn.ghost:not(:disabled):active{transform:scale(.98)}
   .btn.ghost:disabled{color:#c0bfbc;cursor:not-allowed}
   .btn.ok{background:#e5f2ea;color:#22684a}
   .hidden{display:none !important}
@@ -150,12 +170,11 @@
   .spin-ov.hidden{display:none !important}
   .spin{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 22px;
     background:#fff;border:1px solid #e9e9e7;border-radius:10px;box-shadow:0 4px 16px rgba(31,56,100,.12)}
-  .spin-ring{width:32px;height:32px;border-radius:50%;border:3px solid #dde3ee;border-top-color:var(--brand);
-    animation:spinrot .8s linear infinite}
+  /* Кольцо на время запроса — статичное: бесконечных анимаций в стандарте нет. */
+  .spin-ring{width:32px;height:32px;border-radius:50%;border:3px solid #dde3ee;border-top-color:var(--brand)}
   .spin-txt{font-size:12.5px;color:#5f5e5b}
-  @keyframes spinrot{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-  @media (prefers-reduced-motion:reduce){ .spin-ring{animation-duration:1.8s} }
-  .send-err{background:#fdf4e7;border:1px solid #e0a13a;border-radius:6px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;color:#7a4d0f}
+  .send-err{background:#fdf4e7;border:1px solid #e0a13a;border-radius:6px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;color:#7a4d0f;
+    animation:rowIn .26s ease-out both}
   .send-err .t{font-weight:600;margin-bottom:3px}
   .send-err .d{font-size:12px;line-height:1.4}
   .send-err ul{margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.45}
@@ -173,6 +192,28 @@
     .st{width:auto;border-radius:20px;padding:4px 9px 4px 5px}
   }
   @media(max-width:560px){ .grid2{grid-template-columns:1fr} .trow{grid-template-columns:1fr 52px 96px 26px} }
+
+  /* ── ссылка «назад в оффер» (открывается в той же вкладке) ── */
+  .back-link{display:inline-block;font-size:12.5px;color:var(--brand);text-decoration:none;margin-bottom:6px;
+    border-bottom:1px solid transparent;transition:color .15s ease,border-color .15s ease}
+  .back-link:hover{color:#17305a;border-bottom-color:#17305a}
+
+  /* ── тост ── */
+  .toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%) translateY(16px);opacity:0;pointer-events:none;
+    background:#1f2937;color:#fff;font-size:12.5px;padding:9px 14px;border-radius:6px;max-width:90vw;z-index:100;
+    transition:opacity .22s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* ── единый стандарт анимаций (эталон — builder-concept-c-one-screen.html) ── */
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes rowIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  @keyframes fresh{0%{background:#e7f1fd}100%{background:transparent}}
+  .new-row{animation:rowIn .26s ease-out both}
+  .fresh{animation:fresh 1.6s ease-out}
+  .new-row.fresh{animation:rowIn .26s ease-out both,fresh 1.6s ease-out}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+  }
 </style>
 </head>
 <body>
@@ -180,6 +221,7 @@
 
   <div class="ctx">
     <div>
+      <a class="back-link hidden" id="backOffer" href="#">← Back to offer</a>
       <h1>FTL · Russia leg</h1>
       <div class="meta" id="meta"></div>
     </div>
@@ -217,6 +259,8 @@
   </div>
 </div>
 
+<div class="toast" id="toast"></div>
+
 <script>
 /* ─────────── адрес сервера (ADR-042, уточнение 10.12.2026) ───────────
    Адрес веб-приложения Apps Script один на всё приложение и в ссылке не приезжает —
@@ -233,17 +277,34 @@ const CTX = {
 };
 
 /* ─────────── контекст ноги ───────────
-   Данных заявки тут нет и быть не может: действием leg они не приходят.
+   leg отдаёт context: origin (переход из оффера), unloadingPoint (точка выгрузки из заявки) и cargoValue.
    Значение пустое — значит поле честно пустое, а не заполненное демонстрационным числом. */
 const LEG = {
   mode:'ftl_intl',
-  gateway:'',        /* Gateway / Border — через leg не приходит */
-  unloadingPoint:'', /* Point of Unloading — через leg не приходит */
-  cargoValue:null    /* Cargo value — через leg не приходит; отсюда предупреждение про тариф гарантии */
+  gateway:'',        /* Gateway / Border — из context.origin (ADR-039) */
+  unloadingPoint:'', /* Point of Unloading — из context.unloadingPoint (заявка) */
+  cargoValue:null    /* Cargo value — из заявки (ADR-046); отсюда предупреждение про тариф гарантии */
 };
 
-/* Что сервер рассказал про эту ногу: версия, статус, когда отправлена, записанные значения. */
-let REM = { version:0, status:'', submittedAt:null, payload:null };
+/* Что сервер рассказал про эту ногу: версия, статус, когда отправлена, записанные значения,
+   адрес пульта оффера с токеном (offerUrl). */
+let REM = { version:0, status:'', submittedAt:null, payload:null, offerUrl:'' };
+
+/* Ссылка «← Back to offer»: показываем её только если в ответе leg пришло поле offerUrl.
+   Пока сервер его не присылает — ссылки просто нет. Открываем в той же вкладке (без target).
+   Пускаем только http/https, чтобы в ссылку нельзя было подсунуть другой адрес. */
+function safeHttpUrl(u){
+  const s=String(u==null?'':u).trim();
+  if(!s) return '';
+  try{ const x=new URL(s, location.href); return (x.protocol==='http:'||x.protocol==='https:')?x.href:''; }catch(e){ return ''; }
+}
+function renderOfferLink(){
+  const a=$('backOffer'); if(!a) return;
+  const url=safeHttpUrl(REM.offerUrl);
+  if(!url){ a.classList.add('hidden'); a.removeAttribute('href'); return; }
+  a.href=url;               /* та же вкладка: target не ставим */
+  a.classList.remove('hidden');
+}
 
 /* Ключ черновика — свой у каждой ноги (ADR-044): leg:<pageId>:v<версия>. */
 function draftKey(){ return 'leg:'+CTX.pageId+':v'+REM.version; }
@@ -431,20 +492,34 @@ function renderHeader(){
   const route = (S.origin&&S.dest) ? S.origin+' → '+S.dest
               : S.origin ? S.origin+' → …'
               : 'route not set';
-  $('meta').textContent = route+' · FTL (international part)';
+  const meta=route+' · FTL (international part)';
+  if($('meta').textContent!==meta) $('meta').textContent = meta;
   const st=$('status');
   st.className='status';
   paintSaved();
 }
-function renderStepper(){
+/* Шаги строим один раз, потом только меняем классы — клик по шагу не перерисовывает список. */
+function buildStepper(){
+  const box=$('stepper');
+  if(!box || box.children.length===STEPS.length) return;
+  box.innerHTML = STEPS.map((s,i)=>'<button class="st" data-step="'+i+'">'+
+    '<span class="dot"></span>'+s.label+'</button>').join('');
+  $$('#stepper .st').forEach(b=>b.onclick=()=>{
+    if(b.disabled) return;
+    const n=+b.dataset.step; if(n===S.step) return;
+    S.step=n; save(); render();
+  });
+}
+function paintStepper(){
   const cur=S.step;
-  $('stepper').innerHTML = STEPS.map((s,i)=>{
-    const cls = i===cur?'active':(i<cur?'done':'');
-    const lock = i>cur?' locked':'';
-    return '<button class="st '+cls+lock+'" data-step="'+i+'" '+(i>cur?'disabled':'')+'>'+
-      '<span class="dot">'+(i<cur?'✓':(i+1))+'</span>'+s.label+'</button>';
-  }).join('');
-  $$('.st').forEach(b=>b.onclick=()=>{ if(b.disabled) return; S.step=+b.dataset.step; save(); render(); });
+  $$('#stepper .st').forEach((b,i)=>{
+    const cls='st'+(i===cur?' active':(i<cur?' done':''))+(i>cur?' locked':'');
+    if(b.className!==cls) b.className=cls;
+    b.disabled=i>cur;
+    const dot=b.querySelector('.dot');
+    const t=i<cur?'✓':String(i+1);
+    if(dot && dot.textContent!==t) dot.textContent=t;
+  });
 }
 
 /* ─────────── steps ─────────── */
@@ -508,18 +583,25 @@ function stepReview(){
     '<div id="preview"></div>';
 }
 
+/* Каждый шаг собираем один раз и дальше только показываем/прячем.
+   Возврат на шаг не стирает введённое и не перерисовывает экран целиком. */
+const BUILT={};
+function buildStep(id){
+  const sec=document.querySelector('#stage section[data-id="'+id+'"]');
+  if(!sec) return;
+  if(id==='rate'){ sec.innerHTML=stepRate(); bindFields(); renderTrucks(); }
+  else if(id==='free'){ sec.innerHTML=stepFree(); bindFields(); renderWaitSum(); }
+  else if(id==='svc'){ sec.innerHTML=stepSvc(); renderServices(); }
+  else if(id==='review'){ sec.innerHTML=stepReview(); }
+  BUILT[id]=true;
+}
 function renderStage(){
   const id=STEPS[S.step].id;
-  const map={rate:stepRate,free:stepFree,svc:stepSvc,review:stepReview};
-  document.querySelector('#stage section[data-id="'+id+'"]').innerHTML = map[id]();
+  if(!BUILT[id]) buildStep(id);
   $$('#stage section').forEach(s=>s.classList.toggle('hidden', s.dataset.id!==id));
-
-  bindFields();
-  if(id==='rate') renderTrucks();
+  if(id==='rate'){ applyCustomsSame(); updateTruckSum(); }
   if(id==='free') renderWaitSum();
-  if(id==='svc') renderServices();
   if(id==='review'){ renderPreview(); }
-  validate();
 }
 
 /* ─────────── widgets ─────────── */
@@ -532,22 +614,34 @@ function bindFields(){
     el.value = S[key]==null?'':S[key];
     el.oninput = el.onchange = () => { S[key]=el.value; if(key==='dest') syncCustoms(); save(); afterEdit(); };
   });
-  const same=$('customsSame'), cc=$('customsClearance');
-  if(same && cc){
+  const same=$('customsSame');
+  if(same){
     if(S.customsSame && !S.customsClearance) S.customsClearance=cityOf(S.dest);
     same.checked = !!S.customsSame;
-    const apply=()=>{
-      if(S.customsSame){ cc.value = cityOf(S.dest); cc.disabled = true; }
-      else { cc.disabled = false; }
-    };
     same.onchange=()=>{
       S.customsSame=same.checked;
       if(S.customsSame) S.customsClearance=cityOf(S.dest);
-      save(); apply(); validate();
+      save(); applyCustomsSame(); validate();
     };
-    apply();
   }
-  if($('addTruck')) $('addTruck').onclick=()=>{ S.trucks.push({type:'',qty:'',cost:''}); save(); renderTrucks(); validate(); };
+  applyCustomsSame();
+  if($('addTruck')) $('addTruck').onclick=()=>{
+    S.trucks.push({type:'',qty:'',cost:''}); save();
+    const box=$('trucks');
+    if(box) box.insertAdjacentHTML('beforeend', truckWrapHTML(S.trucks[S.trucks.length-1], S.trucks.length-1, true));
+    updateTruckSum(true); validate();
+  };
+}
+function applyCustomsSame(){
+  const cc=$('customsClearance'), same=$('customsSame');
+  if(!cc || !same) return;
+  if(S.customsSame){ cc.value = cityOf(S.dest); cc.disabled = true; }
+  else { cc.disabled = false; }
+}
+/* Мягкая голубая подсветка строки-результата: перезапускаем анимацию fresh. */
+function pulseFresh(el){
+  if(!el) return;
+  el.classList.remove('fresh'); void el.offsetWidth; el.classList.add('fresh');
 }
 function afterEdit(){
   renderWaitSum(); validate();
@@ -559,56 +653,99 @@ function syncCustoms(){
   S.customsClearance = cityOf(S.dest);
   const cc=$('customsClearance'); if(cc) cc.value = S.customsClearance;
 }
+function truckOptionsHTML(t){
+  return '<option value="">— select —</option>'+
+    Object.keys(TYPES).map(k=>'<option value="'+k+'"'+(k===t.type?' selected':'')+'>'+(k===t.type?truckOption(t):TYPES[k].custom?'Custom vehicle':TYPES[k].name+' — '+TYPES[k].t+' t · '+TYPES[k].l+' × '+TYPES[k].w+' × '+TYPES[k].h+' m'+(TYPES[k].note?' ('+TYPES[k].note+')':''))+'</option>').join('');
+}
+function customBlockHTML(i,c,isNew){
+  return '<div class="cblock'+(isNew?' new-row fresh':'')+'">'+
+    '<div class="crow">'+
+      '<div class="f" style="flex:2 1 220px"><label class="req">Vehicle name</label><input data-ci="'+i+'" data-k="name" value="'+esc(c.name||'')+'" placeholder="e.g. 12 m Flatbed Truck"></div>'+
+      '<div class="f" style="flex:0 0 110px"><label class="req">Payload, t</label><input data-ci="'+i+'" data-k="t" type="number" min="0" step="0.1" value="'+(c.t||'')+'" placeholder="t"></div>'+
+    '</div>'+
+    '<div class="crow">'+
+      '<div class="f" style="flex:0 0 110px"><label>Length, m</label><input data-ci="'+i+'" data-k="l" type="number" min="0" step="0.01" value="'+(c.l||'')+'" placeholder="m"></div>'+
+      '<div class="f" style="flex:0 0 110px"><label>Width, m</label><input data-ci="'+i+'" data-k="w" type="number" min="0" step="0.01" value="'+(c.w||'')+'" placeholder="m"></div>'+
+      '<div class="f" style="flex:0 0 110px"><label>Height, m</label><input data-ci="'+i+'" data-k="h" type="number" min="0" step="0.01" value="'+(c.h||'')+'" placeholder="m"></div>'+
+    '</div></div>';
+}
+function truckRowHTML(t,i){
+  const isCustom = !!(TYPES[t.type]&&TYPES[t.type].custom);
+  const c = t.custom||EMPTY_CUSTOM;
+  return '<div class="trow">'+
+    '<select data-i="'+i+'" class="tsel'+(t.type?'':' missing')+'">'+truckOptionsHTML(t)+'</select>'+
+    '<input type="number" min="1" value="'+(t.qty||'')+'" data-i="'+i+'" class="tqty" title="How many trucks">'+
+    '<input type="number" min="0" value="'+(t.cost||'')+'" data-i="'+i+'" class="tcost" placeholder="rate">'+
+    '<button class="del" data-i="'+i+'" title="Remove truck">×</button>'+
+  '</div>'+
+  (isCustom?customBlockHTML(i,c,false):'');
+}
+function truckWrapHTML(t,i,isNew){
+  return '<div class="truck'+(isNew?' new-row fresh':'')+'" data-row="'+i+'">'+truckRowHTML(t,i)+'</div>';
+}
+function reindexTrucks(){
+  $$('#trucks .truck').forEach((w,idx)=>{
+    w.dataset.row=idx;
+    w.querySelectorAll('[data-i]').forEach(el=>el.dataset.i=idx);
+    w.querySelectorAll('[data-ci]').forEach(el=>el.dataset.ci=idx);
+  });
+}
+/* Обработчики на весь список — один раз. Клик по строке не перерисовывает остальные строки. */
+function bindTruckBox(){
+  const box=$('trucks'); if(!box || box.dataset.bound==='1') return;
+  box.dataset.bound='1';
+  box.addEventListener('change', e=>{
+    const sel=e.target.closest('.tsel'); if(!sel) return;
+    const i=+sel.dataset.i, v=sel.value;
+    S.trucks[i].type=v;
+    const isCustom=!!(TYPES[v]&&TYPES[v].custom);
+    if(isCustom){ if(!S.trucks[i].custom) S.trucks[i].custom={name:'',t:'',l:'',w:'',h:''}; }
+    else delete S.trucks[i].custom;
+    save();
+    const wrap=sel.closest('.truck');
+    const existing=wrap.querySelector('.cblock');
+    if(isCustom){ if(!existing) wrap.insertAdjacentHTML('beforeend', customBlockHTML(i, S.trucks[i].custom, true)); }
+    else if(existing) existing.remove();
+    updateTruckSum(); validate();
+  });
+  box.addEventListener('input', e=>{
+    const t=e.target;
+    if(t.classList.contains('tqty')){ S.trucks[+t.dataset.i].qty=t.value; save(); updateTruckSum(); validate(); return; }
+    if(t.classList.contains('tcost')){ S.trucks[+t.dataset.i].cost=t.value; save(); updateTruckSum(); validate(); return; }
+    if(t.dataset.ci!=null){
+      const i=+t.dataset.ci, k=t.dataset.k;
+      if(!S.trucks[i].custom) S.trucks[i].custom={name:'',t:'',l:'',w:'',h:''};
+      S.trucks[i].custom[k]=t.value; save(); updateTruckSum(); validate();
+    }
+  });
+  box.addEventListener('click', e=>{
+    const del=e.target.closest('.del'); if(!del) return;
+    const i=+del.dataset.i;
+    if(S.trucks.length===1){
+      S.trucks[0]={type:'',qty:'',cost:''}; save();
+      const w=box.querySelector('.truck[data-row="0"]');
+      if(w) w.innerHTML=truckRowHTML(S.trucks[0],0);
+      updateTruckSum(true); validate(); return;
+    }
+    S.trucks.splice(i,1); save();
+    const w=box.querySelector('.truck[data-row="'+i+'"]');
+    if(w) w.remove();
+    reindexTrucks();
+    updateTruckSum(true); validate();
+  });
+}
 function renderTrucks(){
   const box=$('trucks'); if(!box) return;
-  box.innerHTML = S.trucks.map((t,i)=>{
-    const isCustom = !!(TYPES[t.type]&&TYPES[t.type].custom);
-    const c = t.custom||EMPTY_CUSTOM;
-    return '<div class="trow">'+
-      '<select data-i="'+i+'" class="tsel'+(t.type?'':' missing')+'">'+
-        '<option value="">— select —</option>'+
-        Object.keys(TYPES).map(k=>'<option value="'+k+'"'+(k===t.type?' selected':'')+'>'+(k===t.type?truckOption(t):TYPES[k].custom?'Custom vehicle':TYPES[k].name+' — '+TYPES[k].t+' t · '+TYPES[k].l+' × '+TYPES[k].w+' × '+TYPES[k].h+' m'+(TYPES[k].note?' ('+TYPES[k].note+')':''))+'</option>').join('')+'</select>'+
-      '<input type="number" min="1" value="'+(t.qty||'')+'" data-i="'+i+'" class="tqty" title="How many trucks">'+
-      '<input type="number" min="0" value="'+(t.cost||'')+'" data-i="'+i+'" class="tcost" placeholder="rate">'+
-      '<button class="del" data-i="'+i+'">×</button>'+
-    '</div>'+
-    (isCustom?'<div class="cblock">'+
-      '<div class="crow">'+
-        '<div class="f" style="flex:2 1 220px"><label class="req">Vehicle name</label><input data-ci="'+i+'" data-k="name" value="'+esc(c.name||'')+'" placeholder="e.g. 12 m Flatbed Truck"></div>'+
-        '<div class="f" style="flex:0 0 110px"><label class="req">Payload, t</label><input data-ci="'+i+'" data-k="t" type="number" min="0" step="0.1" value="'+(c.t||'')+'" placeholder="t"></div>'+
-      '</div>'+
-      '<div class="crow">'+
-        '<div class="f" style="flex:0 0 110px"><label>Length, m</label><input data-ci="'+i+'" data-k="l" type="number" min="0" step="0.01" value="'+(c.l||'')+'" placeholder="m"></div>'+
-        '<div class="f" style="flex:0 0 110px"><label>Width, m</label><input data-ci="'+i+'" data-k="w" type="number" min="0" step="0.01" value="'+(c.w||'')+'" placeholder="m"></div>'+
-        '<div class="f" style="flex:0 0 110px"><label>Height, m</label><input data-ci="'+i+'" data-k="h" type="number" min="0" step="0.01" value="'+(c.h||'')+'" placeholder="m"></div>'+
-      '</div></div>':'');
-  }).join('');
-
-  $$('.tsel').forEach(el=>el.onchange=e=>{
-    const i=+e.target.dataset.i, v=e.target.value;
-    S.trucks[i].type=v;
-    if(TYPES[v]&&TYPES[v].custom){ if(!S.trucks[i].custom) S.trucks[i].custom={name:'',t:'',l:'',w:'',h:''}; }
-    else delete S.trucks[i].custom;
-    save(); renderTrucks(); validate();
-  });
-  $$('[data-ci]').forEach(el=>el.oninput=e=>{
-    const i=+e.target.dataset.ci, k=e.target.dataset.k;
-    if(!S.trucks[i].custom) S.trucks[i].custom={name:'',t:'',l:'',w:'',h:''};
-    S.trucks[i].custom[k]=e.target.value; save(); validate();
-  });
-  $$('.tqty').forEach(el=>el.oninput=e=>{ S.trucks[+e.target.dataset.i].qty=e.target.value; save(); updateTruckSum(); validate(); });
-  $$('.tcost').forEach(el=>el.oninput=e=>{ S.trucks[+e.target.dataset.i].cost=e.target.value; save(); updateTruckSum(); validate(); });
-  $$('.del').forEach(el=>el.onclick=e=>{
-    if(S.trucks.length===1){ S.trucks[0]={type:'',qty:'',cost:''}; save(); renderTrucks(); validate(); return; }
-    S.trucks.splice(+e.target.dataset.i,1); save(); renderTrucks(); validate();
-  });
+  box.innerHTML = S.trucks.map((t,i)=>truckWrapHTML(t,i,false)).join('');
+  bindTruckBox();
   updateTruckSum();
 }
-function updateTruckSum(){
+function updateTruckSum(pulse){
   const box=$('truckSum'); if(!box) return;
   const mix=trucksText(), total=freightTotal();
   const money = total>0 ? ' · total for freight <b>'+fmt(total)+' '+CUR+'</b>' : '';
   box.innerHTML = mix ? (mix+money) : 'Enter the rate per truck';
+  if(pulse) pulseFresh(box);
 }
 function renderWaitSum(){
   const box=$('waitSum'); if(!box) return;
@@ -629,65 +766,75 @@ function hintForNum(s){
   const n=totalTrucks()||1;
   return n>1 ? '= '+(+s.num*n)+' in total' : '';
 }
+function svcSublineHTML(s,i,isNew){
+  const cls='subrow'+(isNew?' new-row fresh':'');
+  let subline = '';
+
+  /* включено — поле суммы или количества выезжает под строкой */
+  if(s.kind && s.on===true){
+    const desc = s.kind==='money'
+      ? 'Guarantee fee charged by the carrier'
+      : 'How many transit declarations the carrier issues per truck';
+    const hint = hintForNum(s);
+    subline = '<div class="'+cls+'"><div class="subname"><div class="st">'+esc(s.numLabel||'')+'</div>'+
+      '<div class="sd">'+desc+'</div></div>'+
+      '<input class="rateIn'+(+s.num>0?'':' missing')+'" data-n="'+i+'" type="number" min="0" value="'+(s.num||'')+'" placeholder="'+esc(s.placeholder||'')+'">'+
+      '<div class="subhint">'+hint+'</div></div>';
+  }
+
+  /* не включено — тариф */
+  if(s.rateType && s.on===false){
+    const desc = s.rateType==='percent'
+      ? 'Tariff in % of cargo value — client pays it separately'
+      : 'Price the carrier charges for one declaration';
+    const hint = hintForRate(s);
+    subline = '<div class="'+cls+'"><div class="subname"><div class="st">'+esc(s.rateLabel||'')+'</div>'+
+      '<div class="sd">'+desc+'</div></div>'+
+      '<input class="rateIn" data-r="'+i+'" type="number" min="0" '+
+        (s.rateType==='percent'?'step="0.01" ':'step="1" ')+
+        'value="'+(s.rate||'')+'" placeholder="'+esc(s.ratePlaceholder||'')+'">'+
+      '<div class="subhint">'+hint+'</div></div>';
+  }
+  return subline;
+}
+function svcItemHTML(s,i,isNew){
+  return '<div class="svc"><div class="nm">'+esc(s.name)+'</div>'+
+    '<div class="sw'+(s.on===null?' missing':'')+'">'+
+      '<button data-i="'+i+'" data-v="1" class="'+(s.on===true?'on in':'')+'">included</button>'+
+      '<button data-i="'+i+'" data-v="0" class="'+(s.on===false?'on ex':'')+'">not included</button>'+
+    '</div></div>'+svcSublineHTML(s,i,isNew);
+}
 function renderServices(){
   const box=$('svc'); if(!box) return;
-  box.innerHTML = S.svc.map((s,i)=>{
-    let subline = '';
-
-    /* включено — поле суммы или количества выезжает под строкой */
-    if(s.kind && s.on===true){
-      const desc = s.kind==='money'
-        ? 'Guarantee fee charged by the carrier'
-        : 'How many transit declarations the carrier issues per truck';
-      const hint = hintForNum(s);
-      subline = '<div class="subrow"><div class="subname"><div class="st">'+esc(s.numLabel||'')+'</div>'+
-        '<div class="sd">'+desc+'</div></div>'+
-        '<input class="rateIn'+(+s.num>0?'':' missing')+'" data-n="'+i+'" type="number" min="0" value="'+(s.num||'')+'" placeholder="'+esc(s.placeholder||'')+'">'+
-        '<div class="subhint">'+hint+'</div></div>';
-    }
-
-    /* не включено — тариф */
-    if(s.rateType && s.on===false){
-      const desc = s.rateType==='percent'
-        ? 'Tariff in % of cargo value — client pays it separately'
-        : 'Price the carrier charges for one declaration';
-      const hint = hintForRate(s);
-      subline = '<div class="subrow"><div class="subname"><div class="st">'+esc(s.rateLabel||'')+'</div>'+
-        '<div class="sd">'+desc+'</div></div>'+
-        '<input class="rateIn" data-r="'+i+'" type="number" min="0" '+
-          (s.rateType==='percent'?'step="0.01" ':'step="1" ')+
-          'value="'+(s.rate||'')+'" placeholder="'+esc(s.ratePlaceholder||'')+'">'+
-        '<div class="subhint">'+hint+'</div></div>';
-    }
-
-    return '<div class="svc"><div class="nm">'+esc(s.name)+'</div>'+
-      '<div class="sw'+(s.on===null?' missing':'')+'">'+
-        '<button data-i="'+i+'" data-v="1" class="'+(s.on===true?'on in':'')+'">included</button>'+
-        '<button data-i="'+i+'" data-v="0" class="'+(s.on===false?'on ex':'')+'">not included</button>'+
-      '</div></div>'+subline;
-  }).join('');
-  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
-    const i=+b.dataset.i;
+  box.innerHTML = S.svc.map((s,i)=>'<div class="svc-item" data-si="'+i+'">'+svcItemHTML(s,i,false)+'</div>').join('');
+  if(box.dataset.bound==='1') return;
+  box.dataset.bound='1';
+  /* Клик и ввод — на весь список один раз. Перерисовываем только одну строку услуги. */
+  box.addEventListener('click', e=>{
+    const b=e.target.closest('.sw button'); if(!b) return;
+    const item=b.closest('.svc-item'); if(!item) return;
+    const i=+item.dataset.si;
     S.svc[i].on = (b.dataset.v==='1');
     if(S.svc[i].on===false) S.svc[i].num='';
     if(S.svc[i].on===true) S.svc[i].rate='';
-    save(); renderServices(); validate();
-  });
-  box.querySelectorAll('input[data-n]').forEach(inp=>inp.oninput=()=>{
-    const i=+inp.dataset.n;
-    S.svc[i].num=inp.value; save();
-    const row=inp.closest('.subrow');
-    const h=row?row.querySelector('.subhint'):null;
-    if(h) h.textContent=hintForNum(S.svc[i]);
+    save();
+    item.innerHTML = svcItemHTML(S.svc[i], i, true);
     validate();
   });
-  box.querySelectorAll('input[data-r]').forEach(inp=>inp.oninput=()=>{
-    const i=+inp.dataset.r;
-    S.svc[i].rate=inp.value; save();
-    const row=inp.closest('.subrow');
-    const h=row?row.querySelector('.subhint'):null;
-    if(h) h.textContent=hintForRate(S.svc[i]);
-    validate();
+  box.addEventListener('input', e=>{
+    const t=e.target;
+    if(t.dataset.n!=null){
+      const i=+t.dataset.n; S.svc[i].num=t.value; save();
+      const h=t.closest('.subrow').querySelector('.subhint');
+      if(h) h.textContent=hintForNum(S.svc[i]);
+      validate(); return;
+    }
+    if(t.dataset.r!=null){
+      const i=+t.dataset.r; S.svc[i].rate=t.value; save();
+      const h=t.closest('.subrow').querySelector('.subhint');
+      if(h) h.textContent=hintForRate(S.svc[i]);
+      validate(); return;
+    }
   });
 }
 function svcDetail(s){
@@ -902,7 +1049,7 @@ function renderRecorded(sentNow){
     ([p.estimatedTtLow,p.estimatedTtHigh].filter(x=>x!=null).join('–')+' days');
 
   let html='<h2>'+esc(locked?'Leg accepted':'Leg submitted')+'</h2>'+
-    (sentNow?'<div class="note" style="background:#e5f2ea;color:#22684a;margin-bottom:12px">✓ Sent. The server recorded version '+esc(String(REM.version))+' — Status: '+esc(REM.status||'Submitted')+'.</div>':'')+
+    (sentNow?'<div class="note new-row" style="background:#e5f2ea;color:#22684a;margin-bottom:12px">✓ Sent. The server recorded version '+esc(String(REM.version))+' — Status: '+esc(REM.status||'Submitted')+'.</div>':'')+
     '<p class="lead">These are the values written to the leg. Nothing can be changed on this screen.</p>'+
     '<table class="doc">'+
       '<tr class="sec"><td colspan="2">Route &amp; rates</td></tr>'+
@@ -932,6 +1079,8 @@ function renderRecorded(sentNow){
 /* ─────────── старт: спросить сервер, потом решать, что рисовать ─────────── */
 async function boot(){
   if(!CTX.pageId||!CTX.token){ showBootError('LINK'); return; }
+  REM.offerUrl=''; renderOfferLink();          /* пока ответа нет — ссылки «Back to offer» нет */
+  Object.keys(BUILT).forEach(k=>{ delete BUILT[k]; });  /* повторное чтение — собрать шаги заново */
   showBootLoading();
   const r=await callGAS({action:'leg', pageId:CTX.pageId, token:CTX.token});
   if(!r||r.ok!==true){ showBootError((r&&r.code)||'INTERNAL',(r&&r.message)||''); return; }
@@ -939,8 +1088,11 @@ async function boot(){
     version:+r.version||0,
     status:r.status||'',
     submittedAt:r.submittedAt||null,
-    payload:r.payload||null
+    payload:r.payload||null,
+    /* адрес пульта оффера с токеном — поле offerUrl в ответе leg (его добавляет «GAS-контракт») */
+    offerUrl: typeof r.offerUrl==='string' ? r.offerUrl.trim() : ''
   };
+  renderOfferLink();
   /* Стоимость груза из заявки — leg отдаёт её полем cargoValue (ADR-046, F0-16).
      Пока сервер его не присылает — null, и экран честно предупреждает, а не выдумывает сумму. */
   const cv = (r.cargoValue!=null&&r.cargoValue!=='') ? +r.cargoValue
@@ -950,11 +1102,18 @@ async function boot(){
      в context.origin. Пусто в context — поле From остаётся пустым. */
   const ctxOrigin = (r.context && r.context.origin!=null) ? String(r.context.origin).trim() : '';
   LEG.gateway = ctxOrigin;
+  /* Точка выгрузки из заявки: leg отдаёт context.unloadingPoint. Черновика нет —
+     это значение по умолчанию для поля To (место выгрузки); поле остаётся редактируемым. */
+  const ctxUnloading = (r.context && r.context.unloadingPoint!=null) ? String(r.context.unloadingPoint).trim() : '';
+  LEG.unloadingPoint = ctxUnloading;
   if(CTX.fresh) clearThisLegDrafts();          /* аварийный сброс: только эта нога */
   if(REM.version>0){ renderRecorded(); return; }   /* отправлено — показываем записанное */
   const d=load();
   if(d) S=d;                                   /* черновик есть — он главнее */
-  else if(LEG.gateway) S.origin=LEG.gateway;   /* черновика нет — ставим переход в поле From */
+  else {
+    if(LEG.gateway) S.origin=LEG.gateway;      /* черновика нет — ставим переход в поле From */
+    if(LEG.unloadingPoint) S.dest=LEG.unloadingPoint; /* и место выгрузки из заявки в поле To */
+  }
   render();
 }
 
@@ -1084,11 +1243,18 @@ async function sendLeg(){
 }
 
 /* ─────────── copy ─────────── */
+function toast(t){
+  const el=$('toast'); if(!el) return;
+  el.textContent=t; el.classList.add('on');
+  clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('on'),2200);
+}
 function feedback(btn,ok){
-  const old=btn.textContent;
+  if(!btn.dataset.orig) btn.dataset.orig=btn.textContent;
   btn.textContent=ok?'Copied':'Select and copy';
   btn.classList.toggle('ok',ok);
-  setTimeout(()=>{ btn.textContent=old; btn.classList.remove('ok'); },1500);
+  toast(ok?'Copied':'Could not copy — select the text and copy it');
+  clearTimeout(btn._t);
+  btn._t=setTimeout(()=>{ btn.textContent=btn.dataset.orig; btn.classList.remove('ok'); },1500);
 }
 function copyText(txt,btn){
   const ta=document.createElement('textarea');
@@ -1147,10 +1313,10 @@ function missing(){
   }
   return m;
 }
+/* Подсветка незаполненных полей: только переключаем класс, узлы не пересоздаём. */
 function markMissing(){
-  $$('.missing').forEach(el=>el.classList.remove('missing'));
   const id=STEPS[S.step].id;
-  const mark=(el,cond)=>{ if(cond&&el) el.classList.add('missing'); };
+  const mark=(el,cond)=>{ if(el) el.classList.toggle('missing', !!cond); };
   if(id==='rate'){
     mark($('origin'), !String(S.origin).trim());
     mark($('dest'), !String(S.dest).trim());
@@ -1158,14 +1324,14 @@ function markMissing(){
     mark($('ttMin'), S.ttMin==='' || (+S.ttMax!=='' && +S.ttMin > +S.ttMax));
     mark($('ttMax'), S.ttMax==='' || (+S.ttMin!=='' && +S.ttMin > +S.ttMax));
     mark($('valid'), !S.valid || validPast());
-    $$('.tsel').forEach((el,i)=>mark(el, !S.trucks[i]||!S.trucks[i].type));
-    $$('[data-ci]').forEach(el=>{
+    $$('#stage .tsel').forEach((el,i)=>mark(el, !S.trucks[i]||!S.trucks[i].type));
+    $$('#stage [data-ci]').forEach(el=>{
       const i=+el.dataset.ci, k=el.dataset.k, c=(S.trucks[i]&&S.trucks[i].custom)||{};
       if(k==='name') mark(el, !String(c.name||'').trim());
       if(k==='t') mark(el, !(+(c.t)>0));
     });
-    $$('.tqty').forEach((el,i)=>mark(el, !(+S.trucks[i].qty>0)));
-    $$('.tcost').forEach((el,i)=>mark(el, !(+S.trucks[i].cost>0)));
+    $$('#stage .tqty').forEach((el,i)=>mark(el, !(+S.trucks[i].qty>0)));
+    $$('#stage .tcost').forEach((el,i)=>mark(el, !(+S.trucks[i].cost>0)));
   }
   if(id==='free'){
     mark($('freeChina'), S.freeChina==='');
@@ -1176,47 +1342,57 @@ function markMissing(){
   if(id==='svc'){
     const box=$('svc');
     if(box){
-      box.querySelectorAll('.svc .sw').forEach((el,i)=>{ if(S.svc[i]&&S.svc[i].on===null) el.classList.add('missing'); });
-      box.querySelectorAll('input[data-n]').forEach(inp=>{
-        const s=S.svc[+inp.dataset.n];
-        if(s && s.on===true && !(+s.num>0)) inp.classList.add('missing');
+      box.querySelectorAll('.svc-item').forEach((it,i)=>{
+        const s=S.svc[i]; if(!s) return;
+        const sw=it.querySelector('.svc .sw');
+        if(sw) sw.classList.toggle('missing', s.on===null);
+        const inp=it.querySelector('input[data-n]');
+        if(inp) inp.classList.toggle('missing', !!(s.on===true && !(+s.num>0)));
       });
     }
   }
 }
+/* Текст ошибки у поля: одна строка на ключ, меняется только если текст другой. */
+function errSet(anchor,key,msg){
+  if(!anchor) return;
+  const host = anchor.closest('.f') || anchor.parentElement;
+  if(!host) return;
+  let el=host.querySelector('.err[data-k="'+key+'"]');
+  if(!msg){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.className='err new-row'; el.dataset.k=key; host.appendChild(el); }
+  if(el.textContent!==msg) el.textContent=msg;
+}
 function renderErrors(){
-  $$('.err').forEach(e=>e.remove());
   const id=STEPS[S.step].id;
-  const add=(anchor,msg)=>{
-    if(!anchor) return;
-    const host = anchor.closest('.f') || anchor.parentElement;
-    const d=document.createElement('div'); d.className='err'; d.textContent=msg; host.appendChild(d);
-  };
   if(id==='rate'){
-    if(!String(S.origin).trim()) add($('origin'),'Enter the border crossing');
-    if(!String(S.dest).trim()) add($('dest'),'Enter the delivery point');
-    if(!String(S.customsClearance).trim()) add($('customsClearance'),'Enter the customs clearance point or tick "Same as the delivery point"');
-    if(S.ttMin===''||S.ttMax==='') add($('ttMin'),'Enter transit days');
-    else if(+S.ttMin > +S.ttMax) add($('ttMin'),'Min days must not be more than max');
-    if(!S.valid) add($('valid'),'Set the validity date');
-    else if(validPast()) add($('valid'),'Validity cannot be earlier than today');
+    errSet($('origin'),'origin', String(S.origin).trim()?'':'Enter the border crossing');
+    errSet($('dest'),'dest', String(S.dest).trim()?'':'Enter the delivery point');
+    errSet($('customsClearance'),'customs', String(S.customsClearance).trim()?'':'Enter the customs clearance point or tick "Same as the delivery point"');
+    let ttMsg='';
+    if(S.ttMin===''||S.ttMax==='') ttMsg='Enter transit days';
+    else if(+S.ttMin > +S.ttMax) ttMsg='Min days must not be more than max';
+    errSet($('ttMin'),'tt', ttMsg);
+    let vMsg='';
+    if(!S.valid) vMsg='Set the validity date';
+    else if(validPast()) vMsg='Validity cannot be earlier than today';
+    errSet($('valid'),'valid', vMsg);
     const bad = S.trucks.some(t=>!t.type) ? 'choose truck type'
               : S.trucks.some(t=>t.type && TYPES[t.type] && TYPES[t.type].custom && !String((t.custom||{}).name||'').trim()) ? 'enter the vehicle name'
               : S.trucks.some(t=>t.type && TYPES[t.type] && TYPES[t.type].custom && !(+(t.custom||{}).t>0)) ? 'enter the payload, t'
               : S.trucks.some(t=>!(+t.qty>0)) ? 'enter qty'
               : !(freightTotal()>0) ? 'enter the rate per truck' : '';
-    if(bad) add($('trucks'),'Trucks: '+bad);
+    errSet($('trucks'),'trucks', bad?'Trucks: '+bad:'');
   }
   if(id==='free'){
-    if(S.freeChina==='') add($('freeChina'),'Enter free days');
-    if(S.freeCustoms==='') add($('freeCustoms'),'Enter free days');
-    if(S.freeUnloading==='') add($('freeUnloading'),'Enter free days');
-    if(S.waitRate==='') add($('waitRate'),'Enter the detention rate');
+    errSet($('freeChina'),'fc', S.freeChina===''?'Enter free days':'');
+    errSet($('freeCustoms'),'fcu', S.freeCustoms===''?'Enter free days':'');
+    errSet($('freeUnloading'),'fu', S.freeUnloading===''?'Enter free days':'');
+    errSet($('waitRate'),'wr', S.waitRate===''?'Enter the detention rate':'');
   }
-  if(id==='svc' && S.svc.some(s=>s.on===null)) add($('svc'),'Mark every service: included or not');
   if(id==='svc'){
+    errSet($('svc'),'svc1', S.svc.some(s=>s.on===null)?'Mark every service: included or not':'');
     const need=S.svc.filter(s=>s.on===true && s.kind && !(+s.num>0));
-    if(need.length) add($('svc'),'Enter the number for: '+need.map(s=>s.name).join(', '));
+    errSet($('svc'),'svc2', need.length?'Enter the number for: '+need.map(s=>s.name).join(', '):'');
   }
 }
 function validate(){
@@ -1238,7 +1414,8 @@ function render(){
   if(!(S.step>=0) || S.step>STEPS.length-1) S.step=STEPS.length-1;
   renderHeader();
   $('stepper').style.display='';
-  renderStepper(); renderStage(); validate();
+  buildStepper(); paintStepper();
+  renderStage(); validate();
   $('bar').style.display='block';
 }
 
