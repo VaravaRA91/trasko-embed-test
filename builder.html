@@ -5,9 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Offer Builder</title>
 <!--
-  Конструктор заявки (ADR-054, ADR-055, F1-21). Один файл, без внешних зависимостей, тот же стиль,
-  что у пульта (30-prototypes/offer-control-v1.html). Живёт на том же хостинге: builder.html
-  (копия — 50-publish/builder.html).
+  Конструктор заявки (ADR-054, ADR-055, F1-21, F1-24). Один файл, без внешних зависимостей.
+  Живёт на том же хостинге: builder.html (копия — 50-publish/builder.html).
 
   Адрес:
     <адрес конструктора>?pageId=<id заявки>&token=<токен заявки>
@@ -15,25 +14,30 @@
   Адрес сервера (веб-приложение Apps Script) вшит в файл — константа GAS_ENDPOINT, как у пульта
   и оболочек ног (ADR-042). Подменить на другой сервер можно через &api=<адрес /exec>.
 
-  Что на экране:
-    1. Шапка заявки: номер, название, точки, стоимость груза (cargo value).
-    2. CN responsible и RU responsible — люди воркспейса из request.state; выбор запоминается
-       в localStorage (последний выбор CN и RU), ключи свои — builder:resp:cn / builder:resp:ru,
-       не пересекаются с черновиками ног (leg:…) и пульта (offer-ctl:…).
-    3. Переходы (опции поля Gateway / Border из request.state) галочками + кнопка
-       «Create selected» → действие request.create с выбранными границами и ответственными.
-    4. Офферы заявки из request.state: название, статус, переход, ноги и их статусы,
-       ссылка «Open pulpit» (url пульта из ответа).
-    5. После создания — перечитать request.state и показать баннер: что создано и какие
-       границы уже были (на них вернулся существующий оффер).
+  Экран (вариант C — «Один экран»; выбран владельцем 18.12.2026):
+    1. Шапка заявки: номер, название, точки, стоимость груза, Refresh.
+    2. Сверху — офферы в работе (из request.state): ноги со статусами, ссылка «Open pulpit ↗»;
+       подтверждённые — строкой ниже.
+    3. Режимы — строкой пилюль: FTL работает, остальные помечены «·» (наборов ног для них в контракте нет).
+    4. В FTL — плитки наборов ног: название, описание словами, цепочка этапов
+       (красный — CN-менеджер, синий — RU-менеджер), число ног.
+    5. Клик по плитке разворачивает её на всю ширину: переходы (пилюли с пометкой exists),
+       CN/RU responsible (запоминаются в localStorage), сводка «что создастся», кнопка Create.
+       Повторный клик по плитке (вне настроек) — свернуть.
 
-  Правило ADR-036: пока действие request.create не описано в 20-specs/gas-contract.md §9.16
-  и живой GAS на него не отвечает — кнопка выключена с пояснением (CREATE_ENABLED = false)
-  и не притворяется работающей.
+  Что умеет сервер сейчас (§9.16.3): request.create принимает borders[] и responsible{cn,ru}
+  и создаёт ТОЛЬКО стандартный набор из двух ног — CN Leg (In China delivery + Border service)
+  и RU Leg (Road - FTL). Поэтому рабочая плитка одна — «In China delivery + Border service (CN) +
+  FTL (RU)». Остальные четыре набора показаны как есть, но помечены «not in contract yet» и
+  ничего не создают (правило ADR-036: не притворяться работающей кнопкой).
+
+  Анимации — по стандарту ADR-066 (эталон — builder-concept-c-one-screen.html):
+   0.1–0.26s, подъём карточек при наведении, :active scale(.98), появление строк/настроек/тостов,
+   prefers-reduced-motion выключает всё.
 
   Проверка без сервера:
     ?mock=1         заявка ORD-2720 с двумя офферами; request.create работает на выдуманных данных
-    ?mock=nocreate  данные те же, но request.create считается не подключённым — видно выключенную кнопку
+    ?mock=nocreate  данные те же, но request.create считается не подключённым — кнопка выключена
 
   Ожидаемый ответ request.state (20-specs/gas-contract.md §9.16.2):
     { ok, action: "request.state", readAt,
@@ -54,127 +58,197 @@
 <style>
   *{box-sizing:border-box}
   :root{
-    --brand:#1f3864;
-    --brand-soft:#eef2f8;
-    --accent:#b3121c;
-    --ink:#1f2937;
-    --muted:#6b7280;
-    --line:#d9d9d9;
+    --brand:#1f3864; --brand-soft:#eef2f8; --accent:#2383e2;
+    --ink:#1f2937; --muted:#6b7280; --line:#e5e5e3;
+    /* цвета ролей: красный = CN-менеджер, синий = RU-менеджер. Приглушённые, не бьют в глаз. */
+    --cn:#94504a; --cn-bg:#f7eae7; --cn-line:#e2c8c3; --cn-bar:#9d5249;
+    --ru:#3f5f8f; --ru-bg:#e9eef7; --ru-line:#c3d2e6; --ru-bar:#46679b;
+    --ok:#22684a; --ok-bg:#e5f2ea; --warn:#8a5a17; --warn-bg:#f7ecdc; --bad:#8a3b3b; --bad-bg:#fdf1f1;
   }
-  body{margin:0;background:#fff;color:var(--ink);
-    font:14px/1.55 "Segoe UI",Calibri,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;
+  body{margin:0;background:#f6f6f4;color:var(--ink);
+    font:14px/1.5 "Segoe UI",Calibri,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;
     -webkit-font-smoothing:antialiased}
-  .page{max-width:920px;margin:0;padding:20px 16px 40px}
+  .page{max-width:940px;margin:0 auto;padding:16px 16px 80px}
+  .hidden{display:none !important}
 
-  .ctx{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
-  .ctx h1{font-size:20px;font-weight:700;margin:0 0 4px;letter-spacing:-.01em;color:var(--brand)}
-  .ctx .meta{color:var(--muted);font-size:12.5px}
+  header.top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
+  header.top h1{font-size:20px;font-weight:700;margin:0 0 2px;color:var(--brand);letter-spacing:-.01em}
+  .meta{color:var(--muted);font-size:12.5px}
+  .reqfacts{display:flex;gap:18px;margin-top:6px;font-size:12.5px;color:#4b5563;flex-wrap:wrap}
+  .reqfacts b{font-weight:600;color:var(--ink)}
   .right{flex:none;text-align:right}
-  .status{display:inline-block;font-size:11.5px;font-weight:500;padding:3px 9px;border-radius:3px;
-    background:#f1f0ee;color:#5f5e5b;white-space:nowrap}
-  .status.ok{background:#e5f2ea;color:#22684a}
-  .status.warn{background:#f7ecdc;color:#8a5a17}
   .save{font-size:11px;color:#9b9a97;margin-top:5px}
+  .rbtn{border:1px solid var(--line);background:#fff;border-radius:5px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer;color:#37352f;
+    transition:background-color .15s ease,transform .1s ease}
+  .rbtn:hover{background:#f7f7f5}
+  .rbtn:active{transform:scale(.97)}
+  .empty{font-size:12.5px;color:#9b9a97;padding:8px 0}
 
-  .card{border:1px solid #e9e9e7;border-radius:6px;padding:18px 20px;margin-bottom:14px}
-  .card h2{font-size:15px;font-weight:700;margin:0 0 4px;color:var(--brand);letter-spacing:.01em}
-  .card .lead{color:var(--muted);font-size:12.5px;margin:0 0 14px}
-  .cardhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
-  .cardhead h2{margin-bottom:4px}
-
-  table.doc{width:100%;border-collapse:collapse;font-size:12.5px}
-  table.doc td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
-  table.doc td.k{width:190px;color:#4b5563;background:#fafafa}
-  table.doc td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-  table.doc tr.sec td{background:var(--brand);color:#fff;font-weight:600;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
-
-  .f{margin-bottom:10px}
-  .f:last-child{margin-bottom:0}
-  .f > label{display:block;font-size:12px;font-weight:500;color:#5f5e5b;margin-bottom:4px}
-  select{width:100%;padding:6px 8px;border:1px solid rgba(55,53,47,.16);
-    border-radius:4px;background:#fff;font:inherit;font-size:13px;color:#37352f}
-  select:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.3);border-color:#2383e2}
-
-  .resp{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-  .fhint{font-size:11px;color:#9b9a97;line-height:1.35;margin-top:3px}
-
-  .borders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 14px;margin-bottom:14px}
-  .bchk{display:flex;align-items:center;gap:7px;font-size:12.5px;padding:4px 2px;cursor:pointer}
-  .bchk input{width:auto;margin:0}
-  .bchk .tag{font-size:10.5px;color:#8a5a17;margin-left:auto;white-space:nowrap}
-
-  .btn{border:0;border-radius:5px;padding:7px 13px;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
-  .btn.primary{background:#2383e2;color:#fff}
-  .btn.primary:disabled{background:#e3e3e1;color:#9b9a97;cursor:not-allowed}
-  .btn.ghost{background:#fff;border:1px solid rgba(55,53,47,.16);color:#37352f}
-  .btn.ghost:disabled{color:#c0bfbc;cursor:not-allowed}
-  .actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .actions .msg{flex:1;font-size:11.5px;color:#9b9a97;min-width:180px}
-
-  .strip{border-radius:5px;padding:9px 12px;font-size:12px;margin-bottom:14px;line-height:1.45}
-  .strip.ok{background:#e5f2ea;color:#22684a}
-  .strip.warn{background:#f7ecdc;color:#8a5a17}
-  .strip.bad{background:#fdf1f1;color:#8a3b3b}
-  .strip b{font-weight:600}
-
-  .offer{border:1px solid #e9e9e7;border-radius:6px;margin-bottom:12px;overflow:hidden}
-  .offer .head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
-    padding:11px 14px;border-bottom:1px solid var(--line);background:#f7f9fc}
-  .offer .ttl{font-size:13.5px;font-weight:700;color:var(--brand)}
-  .offer .sub{font-size:11.5px;color:#9b9a97;margin-top:2px}
-  .offer .in{padding:12px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  .chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap;background:#f1f0ee;color:#5f5e5b}
-  .chip.ok{background:#e5f2ea;color:#22684a}
-  .chip.warn{background:#f7ecdc;color:#8a5a17}
-  .legs{display:flex;gap:8px;flex-wrap:wrap;flex:1}
-  .openlink{font-size:12.5px;font-weight:500;color:#2383e2;text-decoration:none;white-space:nowrap}
+  /* офферы в работе — компактная таблица */
+  .work{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:14px;overflow:hidden}
+  .work-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .work-h h2{font-size:12.5px;font-weight:700;margin:0;color:var(--brand);text-transform:uppercase;letter-spacing:.05em}
+  .work-h .cnt{font-size:11px;background:var(--brand-soft);color:var(--brand);border-radius:10px;padding:1px 8px}
+  .wrow{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid #f0f0ee;flex-wrap:wrap;
+    animation:rowIn .26s ease-out both}
+  .wrow:last-child{border-bottom:0}
+  .wrow.fresh{animation:rowIn .26s ease-out both, fresh 1.6s ease-out}
+  .wrow .wname{font-size:13px;font-weight:700;color:var(--brand);min-width:190px}
+  .wrow .wlegs{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+  .wrow .go{margin-left:auto}
+  .chip{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap;background:#f1f0ee;color:#5f5e5b;
+    transition:background-color .15s ease,color .15s ease}
+  .chip.ok{background:var(--ok-bg);color:var(--ok)}
+  .chip.warn{background:var(--warn-bg);color:var(--warn)}
+  .openlink{font-size:12.5px;font-weight:600;color:var(--accent);text-decoration:none;white-space:nowrap}
   .openlink:hover{text-decoration:underline}
   .nolink{font-size:11.5px;color:#9b9a97}
+  .approved{padding:8px 14px;font-size:12px;color:var(--muted);background:#fafaf9;border-top:1px solid #f0f0ee}
+  .approved a{color:var(--accent);text-decoration:none}
+  .approved a:hover{text-decoration:underline}
 
-  .state{border:1px dashed #dedcd8;border-radius:6px;padding:26px 22px;text-align:center}
-  .state.err{border-style:solid;border-color:#e8c9c9;background:#fdf7f7;text-align:left}
+  /* пилюли режимов */
+  .pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .pill{border:1px solid var(--line);background:#fff;border-radius:16px;padding:6px 12px;font:inherit;font-size:12.5px;
+    font-weight:600;color:#4b5563;cursor:pointer;position:relative;
+    transition:background-color .18s ease,color .18s ease,border-color .18s ease,box-shadow .18s ease,transform .1s ease}
+  .pill:hover{border-color:#b9c7dd}
+  .pill:active{transform:scale(.97)}
+  .pill.on{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 1px 4px rgba(31,56,100,.18)}
+  .pill.soon{color:#a5a5a0;border-style:dashed}
+  .pill.soon.on{background:#fff;color:#6b6b66;border-color:#c5c5c0}
+  .pill .dot{font-size:10px;vertical-align:1px;margin-left:4px;opacity:.7}
+
+  .modehead{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 10px}
+  .mode-note{font-size:12px;color:var(--muted);margin:0}
+  .legend{display:flex;gap:14px;align-items:center;font-size:12px;color:#4b5563}
+  .legend .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .legend .dot.cn{background:var(--cn-bar)}
+  .legend .dot.ru{background:var(--ru-bar)}
+
+  /* плитки наборов */
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+  .tiles.fadein{animation:fadeIn .22s ease-out both}
+  .tile{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 13px;cursor:pointer;
+    font:inherit;color:var(--ink);display:flex;flex-direction:column;gap:9px;
+    transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease,background-color .18s ease}
+  .tile:hover{border-color:#b9c7dd;box-shadow:0 2px 8px rgba(31,56,100,.07);transform:translateY(-1px)}
+  .tile:active{transform:translateY(0)}
+  .tile.sel{grid-column:1 / -1;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);cursor:default;
+    animation:tileOpen .24s ease-out both}
+  .tile.sel:hover{transform:none;box-shadow:0 0 0 1px var(--accent)}
+  .tile .th{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .tile .tt{font-size:13px;font-weight:700;color:#1f2937}
+  .tile .tags{display:flex;gap:5px;flex:none}
+  .tile .ntag{font-size:10.5px;border-radius:20px;padding:2px 8px;white-space:nowrap}
+  .ntag.two{background:var(--brand-soft);color:var(--brand)}
+  .ntag.one{background:var(--ru-bg);color:var(--ru)}
+  .ntag.soon{background:#f1f0ee;color:#8b8a85}
+  .tdesc{font-size:11.5px;color:var(--muted);line-height:1.4}
+  .chain{display:grid;column-gap:0}
+  .stg{padding:5px 6px;font-size:11px;font-weight:600;text-align:center;border:1px solid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stg.cn{background:var(--cn-bg);color:var(--cn);border-color:var(--cn-line)}
+  .stg.ru{background:var(--ru-bg);color:var(--ru);border-color:var(--ru-line)}
+  .legbar{font-size:10.5px;font-weight:600;color:#fff;padding:2px 6px;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .legbar.cn{background:var(--cn-bar)}
+  .legbar.ru{background:var(--ru-bar)}
+
+  /* настройки под выбранной плиткой */
+  .tilecfg{border-top:1px dashed var(--line);padding-top:12px;margin-top:2px;cursor:default;
+    display:flex;flex-direction:column;gap:12px;animation:cfgIn .26s ease-out both}
+  .tilecfg > *{animation:cfgStagger .26s ease-out both}
+  .tilecfg > *:nth-child(2){animation-delay:.04s}
+  .tilecfg > *:nth-child(3){animation-delay:.08s}
+  .tilecfg > *:nth-child(4){animation-delay:.12s}
+  .tilecfg h3{font-size:12px;font-weight:600;color:#5f5e5b;margin:0 0 6px}
+  .borders{display:flex;flex-wrap:wrap;gap:6px}
+  .bchip{border:1px solid var(--line);background:#fff;border-radius:16px;padding:4px 10px;font:inherit;font-size:12px;
+    cursor:pointer;color:#37352f;display:inline-flex;align-items:center;gap:5px;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .1s ease}
+  .bchip:hover{border-color:#b9c7dd}
+  .bchip:active{transform:scale(.96)}
+  .bchip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .bchip .ex{font-size:10px;color:#9b9a97}
+  .bchip.on .ex{color:#c9d6ea}
+  .resp{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .f label{display:block;font-size:11.5px;color:#5f5e5b;margin-bottom:3px;font-weight:500}
+  select{width:100%;padding:6px 8px;border:1px solid #d9d9d6;border-radius:5px;background:#fff;font:inherit;font-size:13px;color:#37352f}
+  select:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.3);border-color:#2383e2}
+  .summary{background:#f7f9fc;border:1px solid #e3eaf3;border-radius:6px;padding:9px 11px;font-size:12px;color:#374151}
+  .summary b{color:var(--brand)}
+  .actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .btn{border:0;border-radius:5px;padding:8px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;
+    transition:background-color .16s ease,transform .1s ease,box-shadow .16s ease}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.primary:not(:disabled):hover{background:#1b74cc;box-shadow:0 1px 4px rgba(35,131,226,.3)}
+  .btn.primary:not(:disabled):active{transform:scale(.98)}
+  .btn.primary:disabled{background:#e3e3e1;color:#9b9a97;cursor:not-allowed}
+  .msg{font-size:12px;color:var(--muted)}
+  .msg.ok{color:var(--ok)}
+  .msg.warn{color:var(--warn)}
+  .msg.bad{color:var(--bad)}
+
+  /* карточки состояний (ошибка, загрузка, фатал) */
+  .card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+  .state{border:1px dashed #dedcd8;border-radius:6px;padding:26px 22px;text-align:center;background:#fff;border:1px solid var(--line)}
+  .state.err{border-color:#e8c9c9;background:#fdf7f7;text-align:left}
   .state-h{font-size:13.5px;font-weight:700;color:var(--brand);margin-bottom:6px}
-  .state.err .state-h{color:#8a3b3b}
+  .state.err .state-h{color:var(--bad)}
   .state-p{font-size:12.5px;color:#5f5e5b;line-height:1.5;max-width:560px}
   .state.err .state-p{max-width:none}
   .badge{display:inline-block;font:11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;
-    background:#fff;border:1px solid #e0cccc;color:#8a3b3b;border-radius:4px;padding:2px 7px;margin:2px 0 8px}
-  .spin{width:22px;height:22px;border-radius:50%;border:2px solid #e3e8f0;border-top-color:#2383e2;
-    margin:0 auto 12px;animation:sp .8s linear infinite}
-  @keyframes sp{to{transform:rotate(360deg)}}
-  /* крутилка ожидания ответа сервера — всегда по центру окна */
-  .busy{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;
-    background:rgba(255,255,255,.72)}
-  .busy.on{display:flex}
-  .busy-box{display:flex;flex-direction:column;align-items:center;gap:10px;
-    font-size:12.5px;color:var(--brand)}
-  .spinner{width:32px;height:32px;border-radius:50%;
-    border:3px solid rgba(31,56,100,.18);border-top-color:var(--brand);
-    animation:spin .8s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
+    background:#fff;border:1px solid #e0cccc;color:var(--bad);border-radius:4px;padding:2px 7px;margin:2px 0 8px}
   .note{background:#f7f7f5;border-radius:4px;padding:8px 11px;font-size:11.5px;color:#5f5e5b;margin-top:10px}
   .note.cap{background:#f1f6fd;color:#2b4f8f}
-  .hidden{display:none !important}
-  @media(max-width:760px){
+  .strip{border-radius:5px;padding:9px 12px;font-size:12px;margin-bottom:12px;line-height:1.45;animation:rowIn .26s ease-out both}
+  .strip.bad{background:var(--bad-bg);color:var(--bad)}
+  .strip b{font-weight:600}
+  .doc{width:100%;border-collapse:collapse;font-size:12.5px}
+  .doc td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
+  .doc td.k{width:190px;color:#4b5563;background:#fafafa}
+
+  /* крутилка ожидания ответа сервера — всегда по центру окна (это индикатор, не украшение) */
+  .busy{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(255,255,255,.72)}
+  .busy.on{display:flex}
+  .busy-box{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12.5px;color:var(--brand)}
+  .spinner{width:32px;height:32px;border-radius:50%;border:3px solid rgba(31,56,100,.18);border-top-color:var(--brand);
+    animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(16px);opacity:0;pointer-events:none;
+    background:#1f2937;color:#fff;font-size:12.5px;padding:9px 14px;border-radius:6px;max-width:90vw;z-index:100;
+    transition:opacity .22s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* анимации (стандарт ADR-066) */
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes tileOpen{from{opacity:.55;transform:translateY(2px)}to{opacity:1;transform:none}}
+  @keyframes cfgIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  @keyframes cfgStagger{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  @keyframes rowIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  @keyframes fresh{0%{background:#e7f1fd}100%{background:transparent}}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+  }
+  @media(max-width:720px){
+    .tiles{grid-template-columns:1fr}
     .resp{grid-template-columns:1fr}
-    .borders{grid-template-columns:1fr 1fr}
   }
 </style>
 </head>
 <body>
 <div class="page">
-
-  <div class="ctx">
+  <header class="top">
     <div>
       <h1>Offer Builder</h1>
       <div class="meta" id="meta"></div>
+      <div class="reqfacts" id="reqFacts"></div>
     </div>
     <div class="right">
-      <div class="status" id="status">—</div>
+      <button class="rbtn" id="refreshBtn" title="Re-read the request">↻ Refresh</button>
       <div class="save" id="save"></div>
     </div>
-  </div>
-
+  </header>
   <div id="fatal" class="hidden"></div>
   <div id="content"></div>
 </div>
@@ -185,6 +259,7 @@
     <div id="busyText">Loading…</div>
   </div>
 </div>
+<div class="toast" id="toast"></div>
 
 <script>
 /* ══════════════════════════════════════════════════════════════════
@@ -219,29 +294,25 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;
 const $ = id => document.getElementById(id);
 const isNum = v => v != null && v !== '' && isFinite(+v);
 const fmt = n => isNum(n) ? (Math.round(+n * 100) / 100).toLocaleString('en-US').replace(/,/g, ' ') : '';
-const money = (v, c) => isNum(v) ? fmt(v) + (c ? ' ' + c : '') : '';
 const hhmm = iso => {
   const d = new Date(iso);
   if (isNaN(d)) return String(iso || '');
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 };
-function statusCls(s) {
-  if (!s) return 'status';
-  if (/approved|confirm|подтвержд|ready|done|in progress/i.test(s)) return 'status ok';
-  if (/waiting|draft|returned|expired|rejected|not started/i.test(s)) return 'status warn';
-  return 'status';
-}
-function legChipCls(s) {
+function chipCls(s) {
   if (!s) return 'chip';
-  if (/approved/i.test(s)) return 'chip ok';
-  if (/submitted/i.test(s)) return 'chip ok';
-  if (/in progress|not started/i.test(s)) return 'chip warn';
+  if (/submitted|approved/i.test(s)) return 'chip ok';
+  if (/in progress/i.test(s)) return 'chip warn';
   return 'chip';
 }
-function stripHtml(t) { return String(t == null ? '' : t).replace(/<[^>]+>/g, ''); }
+function toast(t) {
+  const el = $('toast'); if (!el) return;
+  el.textContent = t; el.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2200);
+}
 
 /* ══════════════════════════════════════════════════════════════════
-   2. Состояние
+   2. Состояние и наборы ног
    ══════════════════════════════════════════════════════════════════ */
 const ST = {
   loading: false,
@@ -251,13 +322,54 @@ const ST = {
   borders: [],
   people: { common: [], cn: [], ru: [] },
   offers: [],
-  selected: {},      /* border -> true */
+  selected: {},        /* border -> true */
   respCN: '',
   respRU: '',
-  action: null,      /* баннер успеха */
-  actionError: null,
-  readAt: null
+  action: null,        /* результат последнего создания: {cls, text} */
+  actionError: null,   /* ошибка последнего создания: {code, message, hint} */
+  readAt: null,
+  mode: 'FTL',
+  lastMode: '',
+  selVariant: null,
+  fresh: []
 };
+
+/* Режимы: пока в контракте только FTL (ADR-014). */
+const MODES = [
+  { id:'FTL', label:'FTL', ready:true },
+  { id:'LTL', label:'LTL' }, { id:'TIR', label:'TIR' }, { id:'RAIL', label:'RAIL' },
+  { id:'SEA', label:'SEA' }, { id:'RAIL+SEA', label:'RAIL+SEA' }, { id:'AIR', label:'AIR' },
+  { id:'LOCAL', label:'Local Delivery' }, { id:'CUSTOMS', label:'Customs Clearance' }
+];
+
+/* Наборы ног FTL. owner: cn — считает CN-менеджер, ru — RU-менеджер.
+   supported: сервер (request.create) умеет создавать ТОЛЬКО стандартный набор из двух ног. */
+const VARIANTS = [
+  { id:'v1', supported:true, title:'In China delivery + Border service (CN) + FTL (RU)',
+    note:'Two legs: CN manager counts delivery and border, RU manager counts FTL.',
+    legs:[
+      { owner:'cn', label:'CN Leg', stages:['In China delivery','Border service'] },
+      { owner:'ru', label:'RU Leg', stages:['FTL'] } ] },
+  { id:'v2', supported:false, title:'In China delivery + Border service + FTL (RU)',
+    note:'One leg: RU manager puts a CN manager all-in rate into one card.',
+    legs:[
+      { owner:'ru', label:'1 leg · RU manager', stages:['In China delivery','Border service','FTL'] } ] },
+  { id:'v3', supported:false, title:'Border service (CN) + FTL (RU)',
+    note:'Two legs: CN manager counts border only, RU manager counts FTL.',
+    legs:[
+      { owner:'cn', label:'CN Leg', stages:['Border service'] },
+      { owner:'ru', label:'RU Leg', stages:['FTL'] } ] },
+  { id:'v4', supported:false, title:'Border service + FTL (RU)',
+    note:'One leg: RU manager puts border and FTL into one card.',
+    legs:[
+      { owner:'ru', label:'1 leg · RU manager', stages:['Border service','FTL'] } ] },
+  { id:'v5', supported:false, title:'FTL (RU)',
+    note:'One leg: RU manager only, no China part.',
+    legs:[
+      { owner:'ru', label:'RU Leg', stages:['FTL'] } ] }
+];
+const variantOf = id => VARIANTS.find(v => v.id === id) || null;
+const hasCnLeg = v => !!v && v.legs.some(l => l.owner === 'cn');
 
 function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -265,17 +377,14 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 /* ══════════════════════════════════════════════════════════════════
    3. Канал: один POST, JSON строкой, Content-Type text/plain (ADR-034)
    ══════════════════════════════════════════════════════════════════ */
-/* Крутилка на время любого запроса к серверу: по центру окна, убирается после ответа. */
 function showBusy(text) {
-  const b = document.getElementById('busy'); if (!b) return;
-  const t = document.getElementById('busyText'); if (t) t.textContent = text || 'Loading…';
+  const b = $('busy'); if (!b) return;
+  const t = $('busyText'); if (t) t.textContent = text || 'Loading…';
   b.classList.add('on');
 }
-function hideBusy() {
-  const b = document.getElementById('busy'); if (b) b.classList.remove('on');
-}
-async function apiCall(action, extra) {
-  showBusy();
+function hideBusy() { const b = $('busy'); if (b) b.classList.remove('on'); }
+async function apiCall(action, extra, busyText) {
+  showBusy(busyText);
   try { return await apiCallRaw(action, extra); } finally { hideBusy(); }
 }
 async function apiCallRaw(action, extra) {
@@ -356,7 +465,6 @@ function mockOffers() {
 }
 function mockReply(action, extra) {
   if (action === 'request.state') {
-    const offers = mockOffers();
     return {
       ok: true, action: 'request.state', apiVersion: '0.2',
       readAt: new Date().toISOString(),
@@ -370,7 +478,7 @@ function mockReply(action, extra) {
       },
       borders: BORDERS_ALL.slice(),
       people: mockPeople(),
-      offers: offers
+      offers: mockOffers()
     };
   }
   if (action === 'request.create') {
@@ -461,6 +569,8 @@ function applyState(r) {
   /* сохранённый выбор ответственного: оставляем, если такой человек есть в списке или список пуст */
   ST.respCN = pickSaved(ST.respCN || lsGet(LS_CN), peopleList('cn'));
   ST.respRU = pickSaved(ST.respRU || lsGet(LS_RU), peopleList('ru'));
+  /* выбранные границы, которых больше нет в списке, убираем */
+  Object.keys(ST.selected).forEach(b => { if (ST.borders.indexOf(b) < 0) delete ST.selected[b]; });
 }
 function peopleList(kind) {
   const byKind = kind === 'cn' ? ST.people.cn : ST.people.ru;
@@ -468,7 +578,7 @@ function peopleList(kind) {
 }
 function pickSaved(id, list) {
   if (!id) return '';
-  if (!list.length) return id; /* список ещё не пришёл — сохраняем выбранное */
+  if (!list.length) return id;
   return list.some(p => p.id === id) ? id : '';
 }
 
@@ -478,8 +588,8 @@ function pickSaved(id, list) {
 async function reload(keepMessage) {
   ST.loading = true; ST.error = null;
   if (!keepMessage) { ST.action = null; ST.actionError = null; }
-  render();
-  const r = await apiCall('request.state', {});
+  renderAll();
+  const r = await apiCall('request.state', {}, 'Reading the request…');
   ST.loading = false;
   if (r && r.ok) {
     applyState(r);
@@ -487,7 +597,7 @@ async function reload(keepMessage) {
   } else {
     ST.error = r || { ok: false, code: 'INTERNAL', message: 'No answer from the channel.' };
   }
-  render();
+  renderAll();
 }
 
 function createConnected() {
@@ -497,28 +607,44 @@ function createConnected() {
 function selectedBorders() {
   return ST.borders.filter(b => ST.selected[b]);
 }
-function createReadiness() {
+function offerExists(border) {
+  if (!border) return false;
+  return ST.offers.some(o => String(o.border || '').toLowerCase() === String(border).toLowerCase());
+}
+function hintFor(code) {
+  switch (code) {
+    case 'UNAUTHORIZED': return 'The token in the address is not the token of this request. Open the Builder URL from the request card again.';
+    case 'NOT_FOUND': return 'The server cannot see this request: either the pageId is wrong, or the Notion integration has no access to the page.';
+    case 'BAD_REQUEST': return 'The server did not accept the request. The fields it complains about are in the answer.';
+    case 'CONFIG_ERROR': return 'The Apps Script has no settings or the Notion schema is missing a field or option.';
+    case 'NOTION_ERROR': return 'Notion did not answer. Nothing was changed.';
+    case 'INTERNAL': return 'Something unexpected on the server. The request id helps to find it in the logs.';
+    case 'NETWORK': return 'The request did not leave the browser: no network, wrong address, or the address is blocked.';
+    case 'TIMEOUT': return 'The server was silent for 25 seconds. The address may be blocked or the script is not deployed.';
+    case 'BAD_ANSWER': return 'The answer is not JSON: usually this means the address opens a login page or an error page instead of the web app.';
+    default: return 'The builder does not know this code, so it shows only what the server said.';
+  }
+}
+function cfgState() {
   if (ST.loading) return { ok: false, msg: 'Reading the request…' };
   if (ST.error) return { ok: false, msg: 'The channel did not give the request — see the text above.' };
   if (ST.creating) return { ok: false, msg: 'Creating offers…' };
   if (!ST.borders.length) return { ok: false, msg: 'No border crossings came from request.state: nothing to choose.' };
-  const sel = selectedBorders();
-  if (!sel.length) return { ok: false, msg: 'Tick at least one border crossing first.' };
-  if (!createConnected()) {
-    return { ok: false, msg: 'Not connected yet: request.create is not in the contract and GAS does not answer it yet (ADR-036). Nothing is written.' };
-  }
-  return { ok: true, msg: 'Will create offers for: ' + sel.join(', ') + '. A border that already has an offer returns that offer.' };
+  if (!selectedBorders().length) return { ok: false, msg: 'Pick at least one border crossing.' };
+  if (!createConnected()) return { ok: false, msg: 'Not connected yet: request.create is off (ADR-036). Nothing is written.' };
+  return { ok: true, msg: '' };
 }
 
 async function createOffers() {
-  if (ST.creating || !createReadiness().ok) return;
+  const v = variantOf(ST.selVariant);
+  if (ST.creating || !v || !v.supported || !cfgState().ok) return;
   const sel = selectedBorders();
   ST.creating = true; ST.action = null; ST.actionError = null;
-  render();
+  refreshCfg();
   const r = await apiCall('request.create', {
     borders: sel,
     responsible: { cn: ST.respCN || null, ru: ST.respRU || null }
-  });
+  }, 'Creating offers…');
   ST.creating = false;
   if (r && r.ok) {
     /* §9.16.3: offers: [{border, offerPageId, url, repeated, legs}] */
@@ -526,21 +652,23 @@ async function createOffers() {
     const createdBorders = result.filter(x => x && x.repeated === false).map(x => x.border || '').filter(Boolean);
     const reusedBorders = result.filter(x => x && x.repeated === true).map(x => x.border || '').filter(Boolean);
     ST.selected = {};
-    await reload(true);
+    ST.fresh = createdBorders.slice();
     const parts = [];
     if (createdBorders.length) parts.push('Created: ' + createdBorders.join(', ') + '.');
     else if (!reusedBorders.length && result.length) parts.push('Done.');
     if (reusedBorders.length) parts.push('Already existed (returned as is): ' + reusedBorders.join(', ') + '.');
     if (!parts.length) parts.push('Done.');
-    ST.action = { cls: 'ok', text: parts.join(' ') };
-    render();
+    ST.action = { cls: createdBorders.length ? (reusedBorders.length ? 'warn' : 'ok') : 'warn', text: parts.join(' ') };
+    await reload(true);
+    toast(createdBorders.length ? 'Offer created — see "Offers in work" above' : 'Offer already exists — returned as is');
     return;
   }
   ST.actionError = {
-    cls: 'bad', code: (r && r.code) || 'INTERNAL',
-    text: (r && r.message) || 'The server did not answer.'
+    code: (r && r.code) || 'INTERNAL',
+    message: (r && r.message) || 'The server did not answer.',
+    hint: hintFor((r && r.code) || 'INTERNAL')
   };
-  render();
+  refreshCfg();
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -558,16 +686,14 @@ function renderFatal() {
   $('fatal').classList.remove('hidden');
   $('content').classList.add('hidden');
   $('meta').textContent = 'This address cannot open a request';
-  $('status').textContent = '—';
-  $('status').className = 'status warn';
+  $('reqFacts').innerHTML = '';
   $('save').textContent = '';
   $('fatal').innerHTML =
     '<div class="card">' +
-      '<h2>This address has no request in it</h2>' +
-      '<p class="lead">The builder reads the request by the address it was opened with. These parts are missing:</p>' +
-      '<table class="doc"><tr class="sec"><td colspan="2">Missing in the address</td></tr>' +
-        issues.map(i => '<tr><td class="k">' + esc(i.field) + '</td><td>' + esc(i.text) + '</td></tr>').join('') +
-      '</table>' +
+      '<div class="state-h">This address has no request in it</div>' +
+      '<p class="state-p">The builder reads the request by the address it was opened with. These parts are missing:</p>' +
+      '<table class="doc"><tr><td class="k">' + issues.map(i => esc(i.field)).join(', ') + '</td><td>' +
+        issues.map(i => esc(i.text)).join('<br>') + '</td></tr></table>' +
       '<div class="note">How the address looks when it is complete:<br>' +
         '<code>&lt;builder address&gt;?pageId=&lt;request page id&gt;&amp;token=&lt;request token&gt;</code>' +
       '</div>' +
@@ -575,63 +701,29 @@ function renderFatal() {
     '</div>';
 }
 
-function render() {
-  if (fatalIssues().length) { renderFatal(); return; }
-  $('fatal').classList.add('hidden');
-  $('content').classList.remove('hidden');
-  renderHeader();
-  $('content').innerHTML = renderContent();
-  bindEvents();
-}
 function renderHeader() {
   const r = ST.request || {};
+  const meta = $('meta');
+  if (fatalIssues().length) return;
   const parts = [];
   const num = r.number || r.orderNumber || '';
   if (num && !String(r.name || '').startsWith(num)) parts.push(num);
   if (r.name) parts.push(r.name);
   if (!parts.length) parts.push(ST.loading ? 'reading the request…' : 'no request read yet');
-  $('meta').textContent = parts.join(' · ');
-  const st = $('status');
-  if (r.status) { st.textContent = r.status; st.className = statusCls(r.status); }
-  else { st.textContent = '—'; st.className = 'status'; }
+  meta.textContent = parts.join(' · ');
+
+  const facts = [];
+  if (r.loadingPoint || r.loading) facts.push('<span>Loading point <b>' + esc(r.loadingPoint || r.loading) + '</b></span>');
+  if (r.unloadingPoint || r.unloading) facts.push('<span>Unloading point <b>' + esc(r.unloadingPoint || r.unloading) + '</b></span>');
+  if (isNum(r.cargoValue)) facts.push('<span>Cargo value <b>' + fmt(r.cargoValue) + ' CNY</b></span>');
+  $('reqFacts').innerHTML = facts.join('');
+
   const bits = [];
   if (MOCK_MODE) bits.push('mock: ' + MOCK_MODE);
   if (ST.readAt && !ST.loading) bits.push('data as of ' + hhmm(ST.readAt));
   $('save').textContent = ST.loading ? 'reading…' : bits.join(' · ');
 }
 
-function renderContent() {
-  if (ST.loading) {
-    return '<div class="card"><div class="state"><div class="spin"></div>' +
-      '<div class="state-h">Reading the request…</div>' +
-      '<div class="state-p state.center">One call <code>request.state</code> on open: the request, borders, people and its offers.</div></div></div>';
-  }
-  if (ST.error) return '<div class="card">' + errorBlock(ST.error) + '</div>';
-  return stripHTML() + requestCard() + responsiblesCard() + bordersCard() + offersCard();
-}
-function stripHTML() {
-  let out = '';
-  if (ST.action) out += '<div class="strip ' + ST.action.cls + '">' + esc(ST.action.text) + '</div>';
-  if (ST.actionError) {
-    out += '<div class="strip ' + ST.actionError.cls + '"><b>' + esc(ST.actionError.code || 'ERROR') + '</b> · ' +
-      esc(ST.actionError.text) + '</div>';
-  }
-  return out;
-}
-function hintFor(code) {
-  switch (code) {
-    case 'UNAUTHORIZED': return 'The token in the address is not the token of this request. Open the Builder URL from the request card again.';
-    case 'NOT_FOUND': return 'The server cannot see this request: either the pageId is wrong, or the Notion integration has no access to the page.';
-    case 'BAD_REQUEST': return 'The server did not accept the request. The fields it complains about are in the answer.';
-    case 'CONFIG_ERROR': return 'The Apps Script has no settings or the Notion schema is missing a field or option.';
-    case 'NOTION_ERROR': return 'Notion did not answer. Nothing was changed.';
-    case 'INTERNAL': return 'Something unexpected on the server. The request id helps to find it in the logs.';
-    case 'NETWORK': return 'The request did not leave the browser: no network, wrong address, or the address is blocked.';
-    case 'TIMEOUT': return 'The server was silent for 25 seconds. The address may be blocked or the script is not deployed.';
-    case 'BAD_ANSWER': return 'The answer is not JSON: usually this means the address opens a login page or an error page instead of the web app.';
-    default: return 'The builder does not know this code, so it shows only what the server said.';
-  }
-}
 function errorBlock(err) {
   const extra = [];
   if (err.fields && err.fields.length) extra.push(err.fields.map(f => (f.name || '') + ': ' + (f.problem || '')).join('; '));
@@ -643,26 +735,85 @@ function errorBlock(err) {
     '<div class="state-p">' + esc(err.message || 'The server sent no text.') + '</div>' +
     '<div class="state-p" style="margin-top:8px;color:#6b7280">' + esc(hintFor(err.code)) + '</div>' +
     (extra.length ? '<div class="state-p" style="margin-top:8px;color:#6b7280">' + esc(extra.join(' · ')) + '</div>' : '') +
-    '<button class="btn ghost" id="retryBtn" style="margin-top:14px">Try again</button></div>';
-}
-
-/* ── 1. карточка заявки ── */
-function requestCard() {
-  const r = ST.request || {};
-  const rows = [];
-  const push = (k, v) => { if (v != null && v !== '') rows.push('<tr><td class="k">' + esc(k) + '</td><td>' + v + '</td></tr>'); };
-  push('Loading point', esc(r.loadingPoint || r.loading || ''));
-  push('Unloading point', esc(r.unloadingPoint || r.unloading || ''));
-  push('Cargo value', money(r.cargoValue, 'CNY'));
-  if (!rows.length) rows.push('<tr><td class="k">Request</td><td><span style="color:#9b9a97">no details came from request.state</span></td></tr>');
-  return '<div class="card">' +
-    '<h2>Request</h2>' +
-    '<p class="lead">One request — several route variants. Pick border crossings, create offers, then confirm each offer in its pulpit.</p>' +
-    '<table class="doc">' + rows.join('') + '</table>' +
   '</div>';
 }
 
-/* ── 2. ответственные ── */
+function renderAll() {
+  if (fatalIssues().length) { renderFatal(); return; }
+  $('fatal').classList.add('hidden');
+  $('content').classList.remove('hidden');
+  renderHeader();
+
+  if (ST.loading && !ST.request) {
+    $('content').innerHTML = '<div class="card"><div class="state">' +
+      '<div class="state-h">Reading the request…</div>' +
+      '<div class="state-p">One call <code>request.state</code> on open: the request, borders, people and its offers.</div></div></div>';
+    return;
+  }
+  if (ST.error && !ST.request) {
+    $('content').innerHTML = '<div class="card">' + errorBlock(ST.error) + '</div>';
+    return;
+  }
+  $('content').innerHTML =
+    (ST.error ? '<div class="strip bad"><b>' + esc(ST.error.code || 'ERROR') + '</b> · ' + esc(ST.error.message || '') + '</div>' : '') +
+    '<div id="work"></div>' +
+    '<div id="pills"></div>' +
+    '<div id="modeBody"></div>';
+  renderWork();
+  renderPills();
+  renderModeBody();
+}
+
+function renderWork() {
+  const work = ST.offers.filter(o => !/approved/i.test(o.status || ''));
+  const approved = ST.offers.filter(o => /approved/i.test(o.status || ''));
+  const rows = work.map(o => {
+    const legs = o.legs.map(l =>
+      '<span class="' + chipCls(l.status) + '">' + esc(l.legType) + (l.status ? ' · ' + esc(l.status) : '') + '</span>').join('');
+    const link = o.url
+      ? '<a class="openlink" href="' + esc(o.url) + '" target="_blank" rel="noopener">Open pulpit ↗</a>'
+      : '<span class="nolink">no pulpit link yet</span>';
+    const fresh = ST.fresh.some(b => String(b).toLowerCase() === String(o.border || '').toLowerCase());
+    return '<div class="wrow' + (fresh ? ' fresh' : '') + '">' +
+      '<div class="wname">' + esc(o.name || o.pageId || 'Offer') + '</div>' +
+      '<div class="wlegs">' + (legs || '<span class="nolink">no legs yet</span>') + '</div>' +
+      '<span class="' + chipCls(o.status) + '">' + esc(o.status || 'no status') + '</span>' +
+      '<span class="go">' + link + '</span>' +
+    '</div>';
+  }).join('');
+  const appr = approved.length
+    ? '<div class="approved">Approved (' + approved.length + '): ' +
+      approved.map(o => o.url
+        ? '<a href="' + esc(o.url) + '" target="_blank" rel="noopener">' + esc(o.border || o.name || o.pageId) + ' ↗</a>'
+        : esc(o.border || o.name || o.pageId)).join(' · ') + '</div>'
+    : '';
+  $('work').innerHTML =
+    '<div class="work"><div class="work-h"><h2>Offers in work</h2><span class="cnt">' + work.length + '</span></div>' +
+    (rows || '<div class="empty" style="padding:10px 14px">No offers in work yet.</div>') + appr + '</div>';
+}
+
+function pillsHTML() {
+  return '<div class="pills">' + MODES.map(m =>
+    '<button class="pill' + (ST.mode === m.id ? ' on' : '') + (m.ready ? '' : ' soon') + '" data-mode="' + esc(m.id) + '">' +
+      esc(m.label) + (m.ready ? '' : '<span class="dot">·</span>') + '</button>').join('') + '</div>';
+}
+function renderPills() { const el = $('pills'); if (el) el.innerHTML = pillsHTML(); }
+
+function chainHTML(v){
+  const cols = v.legs.reduce((n, l) => n + l.stages.length, 0);
+  let stgs = '', bars = '', col = 1;
+  v.legs.forEach(l => {
+    l.stages.forEach(s => {
+      stgs += '<div class="stg ' + l.owner + '" style="' + (col === cols ? 'border-radius:0 5px 5px 0;' : '') + '">' + esc(s) + '</div>';
+      col++;
+    });
+    const span = l.stages.length;
+    const start = col - span;
+    bars += '<div class="legbar ' + l.owner + '" style="grid-column:' + start + ' / span ' + span + '">' + esc(l.label) + '</div>';
+  });
+  return '<div class="chain" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + stgs + bars + '</div>';
+}
+
 function personOptions(list, current) {
   const opts = ['<option value="">— not assigned —</option>'];
   let found = false;
@@ -670,117 +821,161 @@ function personOptions(list, current) {
     if (p.id === current) found = true;
     opts.push('<option value="' + esc(p.id) + '"' + (p.id === current ? ' selected' : '') + '>' + esc(p.name) + '</option>');
   });
-  /* сохранённый человек не пришёл в списке — не теряем выбор молча */
-  if (current && !found) {
-    opts.push('<option value="' + esc(current) + '" selected>' + esc(current) + ' (saved)</option>');
-  }
+  if (current && !found) opts.push('<option value="' + esc(current) + '" selected>' + esc(current) + ' (saved)</option>');
   return opts.join('');
 }
-function responsiblesCard() {
-  const cn = peopleList('cn'), ru = peopleList('ru');
-  const noPeople = !cn.length && !ru.length;
-  return '<div class="card">' +
-    '<h2>Responsible</h2>' +
-    '<p class="lead">Who counts each leg of every variant created here. Can be left empty and assigned later in Notion.</p>' +
-    '<div class="resp">' +
-      '<div class="f"><label for="respCN">CN responsible</label>' +
-        '<select id="respCN">' + personOptions(cn, ST.respCN) + '</select></div>' +
-      '<div class="f"><label for="respRU">RU responsible</label>' +
-        '<select id="respRU">' + personOptions(ru, ST.respRU) + '</select></div>' +
-    '</div>' +
-    '<div class="fhint">The last choice is remembered in this browser and offered next time.</div>' +
-    (noPeople ? '<div class="note">No people came from request.state: the lists are empty for now.</div>' : '') +
-  '</div>';
+
+function summaryHTML(v) {
+  const picked = selectedBorders();
+  if (!picked.length) return 'Nothing picked yet.';
+  return 'Will be created:<br>' + picked.map(b => {
+    if (offerExists(b)) return '<b>' + esc(b) + '</b> — offer exists, it will be returned as is';
+    return '<b>' + esc(b) + '</b> — Draft offer + ' + v.legs.length + ' leg' + (v.legs.length > 1 ? 's' : '');
+  }).join('<br>');
 }
 
-/* ── 3. переходы и создание ── */
-function bordersCard() {
-  const ready = createReadiness();
-  if (!ST.borders.length) {
-    return '<div class="card"><h2>Routes</h2>' +
-      '<p class="lead">Border crossings come from the Gateway / Border field of offers.</p>' +
-      '<div class="note">No border crossings came from request.state.</div></div>';
+function cfgMsgState() {
+  if (ST.actionError) {
+    const e = ST.actionError;
+    return { cls: 'bad', text: e.code + ' · ' + e.message + (e.hint ? ' — ' + e.hint : '') };
   }
-  const existing = {};
-  ST.offers.forEach(o => { if (o.border) existing[String(o.border).toLowerCase()] = true; });
-  const list = ST.borders.map(b => {
-    const has = !!existing[String(b).toLowerCase()];
-    return '<label class="bchk"><input type="checkbox" data-border="' + esc(b) + '"' +
-      (ST.selected[b] ? ' checked' : '') + '>' +
-      '<span>' + esc(b) + '</span>' + (has ? '<span class="tag">offer exists</span>' : '') + '</label>';
-  }).join('');
-  return '<div class="card">' +
-    '<div class="cardhead">' +
-      '<div><h2>Routes</h2>' +
-      '<p class="lead" style="margin-bottom:0">FTL only. Each ticked border crossing gets its own offer (Draft, border set, pulpit inside) and two legs — CN and RU.</p></div>' +
-    '</div>' +
-    '<div class="borders">' + list + '</div>' +
-    '<div class="actions">' +
-      '<button class="btn primary" id="createBtn"' + (ready.ok ? '' : ' disabled') +
-        ' title="' + esc(ready.ok ? '' : ready.msg) + '">' +
-        (ST.creating ? 'Creating…' : 'Create selected') + '</button>' +
-      '<button class="btn ghost" id="refreshBtn"' + (ST.creating ? ' disabled' : '') + '>Refresh</button>' +
-      '<div class="msg" id="createMsg">' + esc(ready.msg) + '</div>' +
-    '</div>' +
-  '</div>';
+  if (ST.action) return { cls: ST.action.cls || 'ok', text: ST.action.text };
+  const st = cfgState();
+  return { cls: '', text: st.msg };
 }
 
-/* ── 4. офферы заявки ── */
-function offersCard() {
-  if (!ST.offers.length) {
-    return '<div class="card"><h2>Offers</h2>' +
-      '<p class="lead">Offers of this request appear here after creation.</p>' +
-      '<div class="note">This request has no offers yet.</div></div>';
-  }
-  const cards = ST.offers.map(o => {
-    const legs = (o.legs || []).map(l =>
-      '<span class="' + legChipCls(l.status) + '">' + esc((l.legType || 'Leg') + (l.status ? ' · ' + l.status : '')) + '</span>').join('');
-    const link = o.url
-      ? '<a class="openlink" href="' + esc(o.url) + '" target="_blank" rel="noopener">Open pulpit ↗</a>'
-      : '<span class="nolink">no pulpit link yet</span>';
-    return '<div class="offer">' +
-      '<div class="head">' +
-        '<div><div class="ttl">' + esc(o.name || o.pageId || 'Offer') + '</div>' +
-          '<div class="sub">Border: ' + (o.border ? esc(o.border) : '<span style="color:#9b9a97">not set</span>') + '</div></div>' +
-        '<div class="' + statusCls(o.status).replace('status', 'chip') + '">' + esc(o.status || 'no status') + '</div>' +
-      '</div>' +
-      '<div class="in">' +
-        '<div class="legs">' + (legs || '<span class="nolink">no legs yet</span>') + '</div>' +
-        link +
-      '</div>' +
+function cfgHTML(v) {
+  if (!v.supported) {
+    return '<div class="tilecfg">' +
+      '<div class="msg">This leg set is not in the server contract yet. Right now request.create makes only the standard two-leg set — In China delivery + Border service (CN) + FTL (RU). Nothing will be created.</div>' +
     '</div>';
+  }
+  const bchips = ST.borders.map(b => {
+    const on = !!ST.selected[b];
+    return '<button class="bchip' + (on ? ' on' : '') + '" data-border="' + esc(b) + '">' +
+      esc(b) + (offerExists(b) ? ' <span class="ex">· exists</span>' : '') + '</button>';
   }).join('');
-  return '<div class="card">' +
-    '<h2>Offers of this request</h2>' +
-    '<p class="lead">Each offer is confirmed separately in its own pulpit.</p>' +
-    cards +
+  const cn = hasCnLeg(v);
+  const cnField = cn
+    ? '<div class="f"><label for="respCN">CN responsible</label><select id="respCN">' + personOptions(peopleList('cn'), ST.respCN) + '</select></div>'
+    : '<div class="f"><label>CN responsible</label><div class="msg" style="padding-top:6px">No CN leg in this set — not needed.</div></div>';
+  const ruField = '<div class="f"><label for="respRU">RU responsible</label><select id="respRU">' + personOptions(peopleList('ru'), ST.respRU) + '</select></div>';
+  const picked = selectedBorders();
+  const st = cfgState();
+  const msg = cfgMsgState();
+  const noBorders = !ST.borders.length;
+  return '<div class="tilecfg">' +
+    (noBorders
+      ? '<div class="msg">No border crossings came from request.state: nothing to choose.</div>'
+      : '<div><h3>Border crossing</h3><div class="borders">' + bchips + '</div></div>' +
+        '<div class="resp">' + cnField + ruField + '</div>' +
+        '<div class="summary" id="sum">' + summaryHTML(v) + '</div>') +
+    '<div class="actions">' +
+      (noBorders ? '' : '<button class="btn primary" id="createBtn"' + (st.ok ? '' : ' disabled') + '>' +
+        (ST.creating ? 'Creating…' : 'Create variant' + (picked.length ? ' (' + picked.length + ')' : '')) + '</button>') +
+      '<span class="msg ' + msg.cls + '" id="cfgMsg">' + esc(msg.text) + '</span>' +
+    '</div>' +
   '</div>';
 }
+
+/* точечное обновление настроек под плиткой — без перерисовки всего списка */
+function refreshCfg() {
+  const v = variantOf(ST.selVariant);
+  if (!v || !v.supported) return;
+  const picked = selectedBorders();
+  document.querySelectorAll('.bchip').forEach(el => {
+    const b = el.getAttribute('data-border');
+    el.classList.toggle('on', !!ST.selected[b]);
+  });
+  const sum = $('sum'); if (sum) sum.innerHTML = summaryHTML(v);
+  const btn = $('createBtn');
+  if (btn) {
+    const st = cfgState();
+    btn.disabled = !st.ok;
+    btn.textContent = ST.creating ? 'Creating…' : ('Create variant' + (picked.length ? ' (' + picked.length + ')' : ''));
+  }
+  const msg = $('cfgMsg');
+  if (msg) {
+    const m = cfgMsgState();
+    msg.className = 'msg ' + (m.cls || '');
+    msg.textContent = m.text;
+  }
+}
+
+function modeBodyHTML() {
+  const m = MODES.find(x => x.id === ST.mode) || MODES[0];
+  if (!m.ready) {
+    return '<p class="mode-note">' + esc(m.label) + ' — no leg sets yet. They will appear here when the contract has them.</p>';
+  }
+  const modeChanged = ST.mode !== ST.lastMode;
+  ST.lastMode = ST.mode;
+  return '<div class="modehead"><p class="mode-note">Pick a leg set. Click a tile — its settings open right below.</p>' +
+      '<div class="legend"><span><span class="dot cn"></span>CN manager</span>' +
+      '<span><span class="dot ru"></span>RU manager</span></div></div>' +
+    '<div class="tiles' + (modeChanged ? ' fadein' : '') + '">' + VARIANTS.map(v => {
+      const sel = ST.selVariant === v.id;
+      const two = v.legs.length > 1;
+      return '<div class="tile' + (sel ? ' sel' : '') + '" role="button" tabindex="0" data-tile="' + esc(v.id) + '">' +
+        '<div class="th"><span class="tt">' + esc(v.title) + '</span>' +
+          '<span class="tags"><span class="ntag ' + (two ? 'two' : 'one') + '">' + (two ? '2 legs' : '1 leg') + '</span>' +
+          (v.supported ? '' : '<span class="ntag soon">not in contract yet</span>') + '</span></div>' +
+        '<div class="tdesc">' + esc(v.note) + '</div>' +
+        chainHTML(v) +
+        (sel ? cfgHTML(v) : '') +
+      '</div>';
+    }).join('') + '</div>';
+}
+function renderModeBody() { const el = $('modeBody'); if (el) el.innerHTML = modeBodyHTML(); }
 
 /* ══════════════════════════════════════════════════════════════════
    7. События и старт
    ══════════════════════════════════════════════════════════════════ */
-function bindEvents() {
-  const rb = $('retryBtn'); if (rb) rb.onclick = () => reload();
-  const ref = $('refreshBtn'); if (ref) ref.onclick = () => reload();
-  const cb = $('createBtn'); if (cb) cb.onclick = createOffers;
-
-  const cn = $('respCN');
-  if (cn) cn.onchange = () => { ST.respCN = cn.value; lsSet(LS_CN, ST.respCN); render(); };
-  const ru = $('respRU');
-  if (ru) ru.onchange = () => { ST.respRU = ru.value; lsSet(LS_RU, ST.respRU); render(); };
-
-  Array.prototype.forEach.call(document.querySelectorAll('input[data-border]'), el => {
-    el.onchange = () => {
-      const b = el.getAttribute('data-border');
-      if (el.checked) ST.selected[b] = true; else delete ST.selected[b];
-      render();
-    };
-  });
+function selectVariant(id) {
+  ST.selVariant = (ST.selVariant === id) ? null : id;
+  ST.action = null; ST.actionError = null;
+  renderModeBody();
 }
 
-render();
-if (!fatalIssues().length) reload();
+document.addEventListener('click', e => {
+  const p = e.target.closest('.pill');
+  if (p) {
+    ST.mode = p.getAttribute('data-mode');
+    ST.selVariant = null; ST.action = null; ST.actionError = null;
+    renderPills(); renderModeBody();
+    return;
+  }
+  const bc = e.target.closest('.bchip');
+  if (bc) {
+    const b = bc.getAttribute('data-border');
+    if (ST.selected[b]) delete ST.selected[b]; else ST.selected[b] = true;
+    ST.action = null; ST.actionError = null;
+    refreshCfg();
+    return;
+  }
+  if (e.target.id === 'createBtn') { createOffers(); return; }
+  if (e.target.closest('.tilecfg')) return;   /* клики внутри настроек плитку не сворачивают */
+  const t = e.target.closest('.tile');
+  if (t) { selectVariant(t.getAttribute('data-tile')); return; }
+  if (e.target.id === 'refreshBtn') {
+    ST.fresh = [];
+    reload(false);
+    return;
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const t = e.target.closest && e.target.closest('.tile');
+  if (t && !e.target.closest('.tilecfg')) { e.preventDefault(); selectVariant(t.getAttribute('data-tile')); }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'respCN') { ST.respCN = e.target.value; lsSet(LS_CN, ST.respCN); }
+  if (e.target.id === 'respRU') { ST.respRU = e.target.value; lsSet(LS_RU, ST.respRU); }
+});
+
+/* старт */
+reload(false);
 </script>
 </body>
 </html>
