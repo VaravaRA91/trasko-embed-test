@@ -953,7 +953,8 @@ function clientTableHTML() {
       const label = r[0] == null ? '' : r[0];
       const isTotal = !!r[2];
       const val = r[1] == null ? '' : r[1];
-      const htmlVal = isTotal ? '<b>' + val + '</b>' : val;
+      /* у строки border × машины внутри уже стоит <b>…</b> — снимаем его и жирним строку один раз */
+      const htmlVal = isTotal ? '<b>' + val.replace(/<\/?b>/gi, '') + '</b>' : val;
       if (!label) {
         body += '<tr><td colspan="2" ' + TD + '>' + htmlVal + '</td></tr>';
       } else if (r[0] === 'Route' || r[0] === 'Trucks' || r[0] === 'Free time' || r[0] === 'Detention' || r[0] === 'Offer' || r[0] === 'Option' || r[0] === 'Offer no.' || r[0] === 'Offer date' || r[0] === 'Gateway / Border' || r[0] === 'Valid until' || r[0] === 'Rate valid until' || r[0] === 'Transit' || r[0] === 'Incoterms' || r[0] === 'Cargo' || r[0] === 'HS code' || r[0] === 'Places' || r[0] === 'Gross weight' || r[0] === 'Volume') {
