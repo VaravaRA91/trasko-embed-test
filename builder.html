@@ -29,11 +29,13 @@
        CN/RU responsible (запоминаются в localStorage), сводка «что создастся», кнопка Create.
        Повторный клик по плитке (вне настроек) — свернуть.
 
-  Что умеет сервер сейчас (§9.16.3): request.create принимает borders[] и responsible{cn,ru}
-  и создаёт ТОЛЬКО стандартный набор из двух ног — CN Leg (In China delivery + Border service)
-  и RU Leg (Road - FTL). Поэтому рабочая плитка одна — «In China delivery + Border service (CN) +
-  FTL (RU)». Остальные четыре набора показаны как есть, но помечены «not in contract yet» и
-  ничего не создают (правило ADR-036: не притворяться работающей кнопкой).
+  Что умеет сервер сейчас (§9.16.3, ADR-070, F1-25): request.create принимает borders[],
+  responsible{cn,ru} и variant (v1…v5). Работают два набора:
+    v1 — In China delivery + Border service (CN) + FTL (RU), две ноги (по умолчанию);
+    v5 — FTL (RU), одна нога RU-менеджера, без Китая.
+  Наборы v2, v3, v4 отложены (OPEN-12: нужны новые оболочки и шаблоны ног). Сервер отвечает на них
+  BAD_REQUEST с supportedVariants: ["v1","v5"], ничего не пишет. В конструкторе они серые,
+  помечены «not in contract yet» и ничего не создают (правило ADR-036: не притворяться работающей кнопкой).
 
   Анимации — по стандарту ADR-066 (эталон — builder-concept-c-one-screen.html):
    0.1–0.26s, подъём карточек при наведении, :active scale(.98), появление строк/настроек/тостов,
@@ -54,9 +56,11 @@
   Запрос request.create (§9.16.3):
     { action: "request.create", token, requestPageId,
       borders: ["Alashankou", …],
+      variant: "v1",
       responsible: { cn: "<id | null>", ru: "<id | null>" } }
   Ответ (§9.16.3):
-    { ok, action: "request.create", offers: [{ border, offerPageId, url, repeated, legs }] }
+    { ok, action: "request.create", variant: "v1",
+      offers: [{ border, offerPageId, url, repeated, legs }] }
     repeated: false — оффер создан сейчас; true — оффер с этой границей уже был.
 -->
 <style>
@@ -397,7 +401,9 @@ const MODES = [
 ];
 
 /* Наборы ног FTL. owner: cn — считает CN-менеджер, ru — RU-менеджер.
-   supported: сервер (request.create) умеет создавать ТОЛЬКО стандартный набор из двух ног. */
+   supported: сервер (request.create, ADR-070) умеет создавать этот набор.
+   Работают v1 (две ноги, CN + RU) и v5 (одна нога RU-менеджера, без Китая).
+   v2, v3, v4 отложены до OPEN-12 — сервер на них отвечает BAD_REQUEST с supportedVariants. */
 const VARIANTS = [
   { id:'v1', supported:true, title:'In China delivery + Border service (CN) + FTL (RU)',
     note:'Two legs: CN manager counts delivery and border, RU manager counts FTL.',
@@ -417,7 +423,7 @@ const VARIANTS = [
     note:'One leg: RU manager puts border and FTL into one card.',
     legs:[
       { owner:'ru', label:'1 leg · RU manager', stages:['Border service','FTL'] } ] },
-  { id:'v5', supported:false, title:'FTL (RU)',
+  { id:'v5', supported:true, title:'FTL (RU)',
     note:'One leg: RU manager only, no China part.',
     legs:[
       { owner:'ru', label:'RU Leg', stages:['FTL'] } ] }
@@ -543,6 +549,15 @@ function mockOffers() {
   if (!MOCK.offers) MOCK.offers = mockOffersInit();
   return MOCK.offers;
 }
+/* Наборы, которые мок-сервер умеет создавать (как живой GAS по ADR-070). */
+const MOCK_SUPPORTED_VARIANTS = ['v1', 'v5'];
+function mockLegsForVariant(variantId) {
+  if (variantId === 'v5') return [{ legType: 'RU Leg', status: 'Not started', version: 0 }];
+  return [
+    { legType: 'CN Leg', status: 'Not started', version: 0 },
+    { legType: 'RU Leg', status: 'Not started', version: 0 }
+  ];
+}
 function mockReply(action, extra) {
   if (action === 'request.state') {
     return {
@@ -562,6 +577,15 @@ function mockReply(action, extra) {
     };
   }
   if (action === 'request.create') {
+    const variant = extra.variant == null ? 'v1' : extra.variant;
+    if (typeof variant !== 'string' || MOCK_SUPPORTED_VARIANTS.indexOf(variant) < 0) {
+      return {
+        ok: false, code: 'BAD_REQUEST',
+        message: 'This leg set is not supported by the server yet: ' + String(variant),
+        fields: [{ name: 'variant', problem: 'supported: ' + MOCK_SUPPORTED_VARIANTS.join(', ') }],
+        supportedVariants: MOCK_SUPPORTED_VARIANTS.slice()
+      };
+    }
     const offers = mockOffers();
     const borders = Array.isArray(extra.borders) ? extra.borders : [];
     const reply = [];
@@ -579,15 +603,12 @@ function mockReply(action, extra) {
         border: b,
         serviceType: 'FTL', variantKey: b,
         url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-' + slug + '&token=offer_mock_' + slug,
-        legs: [
-          { legType: 'CN Leg', status: 'Not started', version: 0 },
-          { legType: 'RU Leg', status: 'Not started', version: 0 }
-        ]
+        legs: mockLegsForVariant(variant)
       };
       offers.push(o);
       reply.push({ border: b, offerPageId: o.offerPageId, url: o.url, repeated: false, legs: o.legs });
     });
-    return { ok: true, action: 'request.create', requestPageId: 'mock-request', offers: reply };
+    return { ok: true, action: 'request.create', requestPageId: 'mock-request', variant: variant, offers: reply };
   }
   return { ok: false, code: 'BAD_ACTION', message: 'Unknown action: ' + action };
 }
@@ -726,6 +747,7 @@ async function createOffers() {
   refreshCfg();
   const r = await apiCall('request.create', {
     borders: sel,
+    variant: v.id,
     responsible: { cn: ST.respCN || null, ru: ST.respRU || null }
   }, 'Creating offers…');
   ST.creating = false;
@@ -746,10 +768,13 @@ async function createOffers() {
     toast(createdBorders.length ? 'Offer created — see "Offers in work" above' : 'Offer already exists — returned as is');
     return;
   }
+  const code = (r && r.code) || 'INTERNAL';
   ST.actionError = {
-    code: (r && r.code) || 'INTERNAL',
+    code: code,
     message: (r && r.message) || 'The server did not answer.',
-    hint: hintFor((r && r.code) || 'INTERNAL')
+    hint: hintFor(code),
+    fields: (r && Array.isArray(r.fields)) ? r.fields : [],
+    supportedVariants: (r && Array.isArray(r.supportedVariants)) ? r.supportedVariants.filter(Boolean) : []
   };
   refreshCfg();
 }
@@ -953,7 +978,12 @@ function summaryHTML(v) {
 function cfgMsgState() {
   if (ST.actionError) {
     const e = ST.actionError;
-    return { cls: 'bad', text: e.code + ' · ' + e.message + (e.hint ? ' — ' + e.hint : '') };
+    if (e.supportedVariants && e.supportedVariants.length) {
+      return { cls: 'bad', text: 'This leg set is not ready yet. Supported sets: ' + e.supportedVariants.join(', ') +
+        '. Nothing was created (' + e.code + ' · ' + e.message + ').' };
+    }
+    const fields = (e.fields || []).map(f => (f.name || '') + ': ' + (f.problem || '')).filter(Boolean).join('; ');
+    return { cls: 'bad', text: e.code + ' · ' + e.message + (fields ? ' (' + fields + ')' : '') + (e.hint ? ' — ' + e.hint : '') };
   }
   if (ST.action) return { cls: ST.action.cls || 'ok', text: ST.action.text };
   const st = cfgState();
@@ -963,7 +993,7 @@ function cfgMsgState() {
 function cfgHTML(v) {
   if (!v.supported) {
     return '<div class="tilecfg">' +
-      '<div class="msg">This leg set is not in the server contract yet. Right now request.create makes only the standard two-leg set — In China delivery + Border service (CN) + FTL (RU). Nothing will be created.</div>' +
+      '<div class="msg">This leg set is not ready yet: it needs its own screens and leg templates (OPEN-12). Today the server makes two sets: v1 (CN + RU) and v5 (RU only). Nothing will be created.</div>' +
     '</div>';
   }
   const bchips = ST.borders.map(b => {
