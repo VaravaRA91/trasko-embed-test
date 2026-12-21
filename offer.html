@@ -8,9 +8,12 @@
   Пульт ревьювера оффера (ADR-036, ADR-038, ADR-046). Оболочка на внешней статике, разговор с Apps Script
   один: POST, Content-Type text/plain, JSON строкой внутри (ADR-034).
 
-  Срез 17–18.12.2026 (ADR-046, ADR-056): один экран Legs — сводка стоимости в юанях, карточки ног
-  и одна кнопка «Confirm offer». Шаги Terms и Hand off убраны. Переход и ноги создаются в конструкторе
-  заявки (builder.html, ADR-054), поэтому в пульте нет выбора перехода и кнопки FTL standard.
+  Срез 17–18.12.2026 (ADR-046, ADR-056): один экран Legs — сводка стоимости в юанях и карточки ног.
+  Шаги Terms и Hand off убраны. Переход и ноги создаются в конструкторе заявки (builder.html, ADR-054),
+  поэтому в пульте нет выбора перехода и кнопки FTL standard.
+  С 21.12.2026 (ADR-071, F1-28): пульт только смотрит и показывает статус. Кнопки «Confirm offer» больше нет:
+  оффер становится Approved сам, в конце Submit последней ноги (GAS v51). После перечитки offer.state
+  пульт показывает статус оффера как он записан в базе.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -21,12 +24,10 @@
   Подменить сервер можно так же, как раньше: &api=<адрес /exec> в адресе. Что написано в адресе,
   то важнее константы.
   Проверка без сервера — флаг mock:
-    ?mock=1            две ноги в «In progress»: кнопка подтверждения выключена (ноги не отправлены)
-    ?mock=submitted    обе ноги Submitted: кнопка включена, нажатие подтверждает оффер и показывает новый статус
-    ?mock=approved     обе ноги Approved, оффер Approved (подтверждён): кнопка выключена, статус уже новый
-    ?mock=partial      CN Submitted, RU In progress: кнопка выключена, написано, кого ждём
-    ?mock=noconfirm    обе Submitted, но offer.confirm ещё не подключён: выключена с пояснением (ADR-036)
-    ?mock=confirmerror обе Submitted, сервер отказывает: видно сообщение об отказе и ничего не записано
+    ?mock=1            две ноги в «In progress»: оффер ждёт ноги, статус «Waiting for Cost Legs»
+    ?mock=submitted    обе ноги Submitted, оффер ещё не Approved (авто-готовность не прошла): статус как есть
+    ?mock=approved     обе ноги Approved, оффер Approved (готов): статус Approved и кнопки копирования для продаж
+    ?mock=partial      CN Submitted, RU In progress: видно, какая нога ещё не отправлена
     ?mock=empty        ног нет: видно сообщение, что ноги создаются в конструкторе заявки
     ?mock=error        канал отвечает ошибкой: как выглядит понятный текст вместо пустого экрана
 -->
@@ -303,7 +304,6 @@
 <div class="bar" id="bar">
   <div class="in">
     <div class="msg" id="msg"></div>
-    <button class="btn primary" id="confirmBtn">Confirm offer</button>
   </div>
 </div>
 
@@ -325,17 +325,14 @@ const CTX = {
   mock:   (Q.get('mock') || '').trim(),
   api:    apiFromUrl || GAS_ENDPOINT
 };
-const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error',
-  'partial', 'noconfirm', 'confirmerror'];
+const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
 
 /* Срез 17–18.12.2026: валюта одна — юань (ADR-046, пункт 1). */
 const CURRENCY = 'CNY';
 
-/* Действие подтверждения оффера (ADR-046, ADR-047). GAS выложил offer.confirm на /exec (версия 20)
-   и проверил живьём 17.12.2026 — кнопка включена. Правило ADR-036 остаётся:
-   если действие снова выключат или оно перестанет отвечать — вернуть false. */
-const CONFIRM_ENABLED = true;
+/* Подтверждения в пульте нет (ADR-071): действие offer.confirm осталось на сервере, но пульт его не зовёт.
+   Оффер становится Approved сам, в конце Submit последней ноги; пульт только читает offer.state. */
 
 /* Переход оффера больше не выбирается в пульте (ADR-056): он приходит с оффера и виден в названии
    «ORD-… · FTL via …». Список переходов и создание ног живут в конструкторе заявки (builder.html). */
@@ -399,9 +396,9 @@ function statusCls(s) {
   if (/waiting|returned|draft|expired|rejected/i.test(s)) return 'status warn';
   return 'status';
 }
-function isOfferConfirmed() {
-  /* ADR-047: оффер подтверждён = Status = Approved. Слова confirm/подтверждён — запас на другие контуры. */
-  return ST.confirmed || /confirm|подтвержд|^approved$/i.test(String((ST.offer && ST.offer.status) || '').trim());
+function isOfferReady() {
+  /* ADR-047, ADR-071: готовый оффер = Status = Approved. Его ставит сервер сам, пульт только читает. */
+  return /^approved$/i.test(String((ST.offer && ST.offer.status) || '').trim());
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -409,15 +406,11 @@ function isOfferConfirmed() {
    ══════════════════════════════════════════════════════════════════ */
 const ST = {
   loading: false,
-  confirming: false,
   error: null,        /* ошибка чтения offer.state */
-  action: null,       /* сообщение об успешном действии */
-  actionError: null,  /* ошибка действия (ноги на экране остаются) */
   offer: null,
   legs: [],
   readAt: null,
-  border: '',        /* переход оффера одной строкой (ADR-039): только показ, выбора нет (ADR-056) */
-  confirmed: false   /* подтверждение прошло в этой сессии */
+  border: ''          /* переход оффера одной строкой (ADR-039): только показ, выбора нет (ADR-056) */
 };
 
 /* ══════════════════════════════════════════════════════════════════
@@ -469,7 +462,7 @@ async function apiCallRaw(action, extra) {
 }
 
 /* ── подставной ответ: без сервера, чтобы картинку было видно ── */
-const MOCK = { legs: null, confirmed: false };
+const MOCK = { legs: null };
 function mockCall(action, extra) {
   return new Promise(resolve => setTimeout(() => resolve(mockReply(action, extra)), 320));
 }
@@ -479,8 +472,8 @@ function mockOfferBorder() {
   return 'Alashankou';
 }
 function mockOfferStatus() {
-  /* ADR-047: подтверждённый оффер имеет Status = Approved. */
-  return (MOCK.confirmed || MOCK_MODE === 'approved') ? 'Approved' : 'Waiting for Cost Legs';
+  /* ADR-047, ADR-071: готовый оффер имеет Status = Approved. */
+  return MOCK_MODE === 'approved' ? 'Approved' : 'Waiting for Cost Legs';
 }
 function mockReply(action, extra) {
   if (MOCK_MODE === 'error') {
@@ -508,22 +501,6 @@ function mockReply(action, extra) {
       legsCount: legs.length,
       legs: legs
     };
-  }
-  if (action === 'offer.confirm') {
-    if (MOCK_MODE === 'confirmerror') {
-      return { ok: false, code: 'LEGS_NOT_READY',
-        message: 'Both legs must be Submitted before confirming. Nothing was written.' };
-    }
-    const legs = mockLegs();
-    const notReady = legs.filter(l => l.status !== 'Submitted');
-    if (legs.length < 2 || notReady.length) {
-      return { ok: false, code: 'LEGS_NOT_READY',
-        message: 'Both legs must be Submitted before confirming. Nothing was written.' };
-    }
-    legs.forEach(l => { l.status = 'Approved'; });
-    MOCK.confirmed = true;
-    return { ok: true, action: 'offer.confirm', repeated: false, confirmed: true,
-      offerStatus: 'Approved', orderStatus: 'Quotation is ready' };
   }
   return { ok: false, code: 'BAD_ACTION', message: 'Неизвестное действие: ' + action };
 }
@@ -553,7 +530,7 @@ function buildMockLegs() {
     mode: ['Road - FTL'], status: 'In progress', version: 0,
     submittedAt: null, url: 'https://trasko-quotes.example/ru-leg.html?legToken=mock-ru-token', fields: Object.assign(emptyFields(), ruCommon) };
 
-  if (['submitted', 'approved', 'noconfirm', 'confirmerror', 'partial'].indexOf(MOCK_MODE) >= 0) {
+  if (['submitted', 'approved', 'partial'].indexOf(MOCK_MODE) >= 0) {
     cn.status = MOCK_MODE === 'approved' ? 'Approved' : 'Submitted';
     cn.version = MOCK_MODE === 'approved' ? 2 : 1;
     cn.submittedAt = MOCK_MODE === 'approved' ? '2026-12-10T06:20:00.000Z' : '2026-12-09T09:12:00.000Z';
@@ -661,12 +638,11 @@ function servicesMerged() {}
 /* ══════════════════════════════════════════════════════════════════
    5. Действия
    ══════════════════════════════════════════════════════════════════ */
-async function reload(keepMessage) {
-  /* точечное обновление: если экран уже есть — не стираем его, только блокируем кнопки на время чтения */
+async function reload() {
+  /* точечное обновление: если экран уже есть — не стираем его, только блокируем обновление на время чтения */
   const hasScreen = !ST.loading && (!!ST.offer || ST.legs.length > 0 || !!ST.error);
   ST.loading = true; ST.error = null;
-  if (!keepMessage) { ST.action = null; ST.actionError = null; }
-  renderHeader(); renderBar(); renderStrip();
+  renderHeader(); renderBar();
   if (!hasScreen) renderStage();
   const r = await apiCall('offer.state', {});
   ST.loading = false;
@@ -683,53 +659,20 @@ async function reload(keepMessage) {
   renderHeader(); renderStage(); renderBar();
 }
 
-/* ── подтверждение оффера: одна кнопка (ADR-046, пункт 2) ──
-   Действие offer.confirm; тело {action, token, offerPageId} собирает apiCall(). */
-function confirmConnected() {
-  if (MOCK_MODE) return MOCK_MODE !== 'noconfirm';
-  return CONFIRM_ENABLED;
-}
-function confirmReadiness() {
-  if (ST.loading) return { ok: false, msg: 'Reading the offer…' };
-  if (ST.error) return { ok: false, msg: 'The channel did not give the legs — see the text above.' };
-  if (ST.confirming) return { ok: false, msg: 'Confirming the offer…' };
-  if (isOfferConfirmed()) return { ok: false, msg: 'This offer is already confirmed — nothing more to do in the panel.' };
-  const waiting = [];
-  const cn = cnLeg(), ru = ruLeg();
-  if (!cn) waiting.push('CN Leg (no leg yet)');
-  else if (cn.status !== 'Submitted') waiting.push('CN Leg (' + (cn.status || 'status empty') + ')');
-  if (!ru) waiting.push('RU Leg (no leg yet)');
-  else if (ru.status !== 'Submitted') waiting.push('RU Leg (' + (ru.status || 'status empty') + ')');
-  if (waiting.length) {
-    return { ok: false, msg: 'Both legs must be submitted before confirming. Waiting for: ' + waiting.join(', ') + '.' };
+/* ── статус оффера: только показ (ADR-071) ──
+   Кнопки подтверждения нет: статус ставит сервер сам в конце Submit последней ноги.
+   Пульт читает offer.state и пишет статус как он есть в базе. */
+function statusMessage() {
+  if (ST.loading) return 'Reading the offer…';
+  if (ST.error) return 'The channel did not give the legs — see the text above.';
+  const s = String((ST.offer && ST.offer.status) || '').trim();
+  if (!s) return 'Offer status is empty. The server sets it after the last leg is submitted — press ↻ to re-read.';
+  if (isOfferReady()) {
+    return 'Offer status: ' + s + ' · Request status: Quotation is ready. ' +
+      'The server set it after the last leg was submitted — there is nothing to confirm here.';
   }
-  if (!confirmConnected()) {
-    return { ok: false, msg: 'Not connected yet: offer.confirm is not in the contract and GAS does not answer it yet (ADR-036). Nothing is written.' };
-  }
-  return { ok: true, msg: 'Both legs are submitted. Confirm accepts them and marks the offer confirmed.' };
-}
-async function confirmOffer() {
-  if (ST.confirming || !confirmReadiness().ok) return;
-  ST.confirming = true; ST.action = null; ST.actionError = null;
-  /* точечно: только полоса и сообщение, карточки ног не перерисовываем */
-  renderBar(); renderStrip();
-  const r = await apiCall('offer.confirm', {});
-  ST.confirming = false;
-  if (r && r.ok) {
-    ST.confirmed = true;
-    await reload(true);
-    const st = (ST.offer && ST.offer.status) || r.offerStatus || r.status || '';
-    const ord = r.orderStatus ? String(r.orderStatus) : '';
-    ST.action = { cls: 'ok', fresh: true, text: (r.repeated ? 'Offer was already confirmed — nothing was written.' : 'Offer confirmed.') +
-      (st ? ' Offer status: ' + st + '.' : '') + (ord ? ' Request status: ' + ord + '.' : '') };
-    renderStrip();
-    return;
-  }
-  ST.actionError = {
-    cls: 'bad', code: (r && r.code) || 'INTERNAL',
-    text: (r && r.message) || 'The server did not answer.'
-  };
-  renderStrip();
+  return 'Offer status: ' + s + '. It becomes Approved by itself when the last leg is submitted — ' +
+    'there is nothing to confirm here.';
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -814,13 +757,8 @@ function renderHeader() {
 }
 
 function renderBar() {
-  const r = confirmReadiness();
-  const btn = $('confirmBtn');
-  btn.textContent = ST.confirming ? 'Confirming…' : 'Confirm offer';
-  btn.disabled = !r.ok;
-  btn.title = r.ok ? '' : r.msg;
-  $('msg').textContent = r.msg || '';
-  setRefreshDisabled(ST.loading || ST.confirming);
+  $('msg').textContent = statusMessage();
+  setRefreshDisabled(ST.loading);
 }
 function setRefreshDisabled(on) {
   const b = $('refreshBtn'); if (b) b.disabled = !!on;
@@ -1160,7 +1098,7 @@ function showToast(text, bad) {
   toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.remove('on'); }, 2400);
 }
 function salesToolsHTML() {
-  if (!isOfferConfirmed()) return '';
+  if (!isOfferReady()) return '';
   return '<div class="tools">' +
     '<div class="sum-head">Copy the offer</div>' +
     '<div class="in">' +
@@ -1197,21 +1135,10 @@ function stageSkeleton() {
   return '<div class="cardhead">' +
       '<div><h2>Legs <button class="iconbtn" id="refreshBtn" title="Refresh — re-read the offer and its legs"' +
         ' aria-label="Refresh">↻</button></h2>' +
-        '<p class="lead">What the logists wrote in their legs, read-only. When both legs are submitted, confirm the offer below.</p>' +
+        '<p class="lead">What the logists wrote in their legs, read-only. When the last leg is submitted, the offer becomes Approved by itself — the panel only shows the status.</p>' +
       '</div>' +
     '</div>' +
-    '<div id="stripWrap"></div>' +
     '<div id="legsWrap"></div>';
-}
-function renderStrip() {
-  const w = $('stripWrap'); if (!w) return;
-  const html = stripHTML();
-  if (w._html !== html) { w._html = html; w.innerHTML = html; }
-  if (ST.action && ST.action.fresh) {
-    ST.action.fresh = false;
-    const el = w.querySelector('.strip');
-    if (el) el.classList.add('fresh');
-  }
 }
 function renderLegs() {
   const w = $('legsWrap'); if (!w) return;
@@ -1221,15 +1148,6 @@ function renderLegs() {
   w.innerHTML = html;
   const t = $('retryBtn'); if (t) t.onclick = () => reload();
   bindSalesTools();
-}
-function stripHTML() {
-  let out = '';
-  if (ST.action) out += '<div class="strip ' + ST.action.cls + '">' + esc(ST.action.text) + '</div>';
-  if (ST.actionError) {
-    out += '<div class="strip ' + ST.actionError.cls + '"><b>' + esc(ST.actionError.code || 'ERROR') + '</b> · ' +
-      esc(ST.actionError.text) + '</div>';
-  }
-  return out;
 }
 function legsBody() {
   if (ST.loading) return loadingBlock();
@@ -1272,7 +1190,7 @@ function hintFor(code) {
     case 'BAD_REQUEST': return 'The server did not accept the request. The fields it complains about are in the answer.';
     case 'CONFIG_ERROR': return 'The Apps Script has no settings: the Notion token or the shell address is not filled in.';
     case 'BORDER_LOCKED': return 'The legs that already exist fixed the border crossing. The panel only shows it; a change needs new legs (Reopen).';
-    case 'LEGS_NOT_READY': return 'Both legs must be Submitted before the offer can be confirmed. Nothing was changed.';
+    case 'LEGS_NOT_READY': return 'The offer is not ready yet: not all its legs are submitted. Nothing was changed.';
     case 'NOTION_ERROR': return 'Notion did not answer. Nothing was changed.';
     case 'INTERNAL': return 'Something unexpected on the server. The request id helps to find it in the logs.';
     case 'NETWORK': return 'The request did not leave the browser: no network, wrong address, or the address is blocked.';
@@ -1487,11 +1405,8 @@ function renderStage() {
     sec.dataset.built = '1';
     const r = $('refreshBtn'); if (r) r.onclick = () => reload();
   }
-  renderStrip();
   renderLegs();
 }
-
-$('confirmBtn').onclick = confirmOffer;
 
 /* ══════════════════════════════════════════════════════════════════
    8. Старт: один вызов offer.state, один раз
