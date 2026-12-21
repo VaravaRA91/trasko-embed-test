@@ -784,6 +784,14 @@ function clientRowFilter(legType, label) {
   if (legType !== 'CN Leg') return true;
   return ['Fapiao transport', 'Fapiao clearance', 'Agent', 'Border agent'].indexOf(label) < 0;
 }
+/* Заголовок блока уже есть в режиме ноги? Сравниваем с каждым куском режима целиком,
+   без учёта регистра: «Border service» из режима не повторяем второй раз (F5-7, 21.12.2026). */
+function titleInMode(mode, title) {
+  const norm = s => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim();
+  const t = norm(title);
+  if (!t) return false;
+  return (mode || []).some(m => norm(m) === t);
+}
 function clientBlocks(leg) {
   return blocksFor(leg).map(b => ({
     title: b.title,
@@ -907,11 +915,12 @@ function clientSections() {
   if (sum.length) sections.push({ title: 'Summary', rows: sum });
 
   ST.legs.forEach(leg => {
-    const mode = (leg.mode && leg.mode.length) ? ' — ' + leg.mode.join(' · ') : '';
+    const modeTxt = (leg.mode && leg.mode.length) ? leg.mode.join(' · ') : '';
+    const mode = modeTxt ? ' — ' + modeTxt : '';
     const blocks = clientBlocks(leg);
     blocks.forEach(b => {
       sections.push({
-        title: (leg.legType || 'Leg') + mode + (blocks.length > 1 ? ' · ' + b.title : ''),
+        title: (leg.legType || 'Leg') + mode + (blocks.length > 1 && !titleInMode(leg.mode, b.title) ? ' · ' + b.title : ''),
         rows: b.rows
       });
     });
@@ -929,14 +938,17 @@ function clientSections() {
   return sections;
 }
 
-/* Таблица для Word: все стили внутри (зоны Word игнорирует CSS-классы) */
+/* Таблица для Word: все стили внутри (зоны Word игнорирует CSS-классы).
+   Ширина — 100% листа, колонки в процентах (32% / 68%), проценты продублированы атрибутом width="…%":
+   так таблица вписывается в A4 и не уезжает за поля (F5-7, 21.12.2026). */
 function clientTableHTML() {
   const sections = clientSections();
-  const TD  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px"';
-  const TK  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;width:210px;background:#fafafa;color:#4b5563"';
-  const TN  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;text-align:right;white-space:nowrap"';
-  const TNT = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;text-align:right;white-space:nowrap;background:#eef2f8;color:#1f3864"';
-  const TTK = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;width:210px;font-weight:700;background:#eef2f8;color:#1f3864"';
+  const WRAP = 'word-wrap:break-word;overflow-wrap:break-word;word-break:break-word';
+  const TD  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;width:68%;' + WRAP + '"';
+  const TK  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;width:32%;background:#fafafa;color:#4b5563;' + WRAP + '"';
+  const TN  = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;text-align:right;width:68%;' + WRAP + '"';
+  const TNT = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;text-align:right;width:68%;background:#eef2f8;color:#1f3864;' + WRAP + '"';
+  const TTK = 'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12.5px;width:32%;font-weight:700;background:#eef2f8;color:#1f3864;' + WRAP + '"';
   const SEC = 'style="border:1px solid #d9d9d7;padding:7px 9px;background:#1f3864;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase"';
   let body = '';
   sections.forEach(s => {
@@ -958,13 +970,13 @@ function clientTableHTML() {
       if (!label) {
         body += '<tr><td colspan="2" ' + TD + '>' + htmlVal + '</td></tr>';
       } else if (r[0] === 'Route' || r[0] === 'Trucks' || r[0] === 'Free time' || r[0] === 'Detention' || r[0] === 'Offer' || r[0] === 'Option' || r[0] === 'Offer no.' || r[0] === 'Offer date' || r[0] === 'Gateway / Border' || r[0] === 'Valid until' || r[0] === 'Rate valid until' || r[0] === 'Transit' || r[0] === 'Incoterms' || r[0] === 'Cargo' || r[0] === 'HS code' || r[0] === 'Places' || r[0] === 'Gross weight' || r[0] === 'Volume') {
-        body += '<tr><td ' + (isTotal ? TTK : TK) + '>' + esc(label) + '</td><td ' + TD + '>' + htmlVal + '</td></tr>';
+        body += '<tr><td width="32%" ' + (isTotal ? TTK : TK) + '>' + esc(label) + '</td><td width="68%" ' + TD + '>' + htmlVal + '</td></tr>';
       } else {
-        body += '<tr><td ' + (isTotal ? TTK : TK) + '>' + esc(label) + '</td><td ' + (isTotal ? TNT : TN) + '>' + htmlVal + '</td></tr>';
+        body += '<tr><td width="32%" ' + (isTotal ? TTK : TK) + '>' + esc(label) + '</td><td width="68%" ' + (isTotal ? TNT : TN) + '>' + htmlVal + '</td></tr>';
       }
     });
   });
-  return '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%;max-width:760px">' + body + '</table>';
+  return '<table cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%;table-layout:fixed">' + body + '</table>';
 }
 
 /* см. ADR-061 */
@@ -996,10 +1008,11 @@ function clientText() {
   if (sum.length) out.push(sum.join('\n'));
 
   ST.legs.forEach(leg => {
-    const mode = (leg.mode && leg.mode.length) ? ' — ' + leg.mode.join(' · ') : '';
+    const modeTxt = (leg.mode && leg.mode.length) ? leg.mode.join(' · ') : '';
+    const mode = modeTxt ? ' — ' + modeTxt : '';
     const blocks = clientBlocks(leg);
     blocks.forEach(b => {
-      const lines = [(leg.legType || 'Leg') + mode + (blocks.length > 1 ? ' · ' + b.title : '')];
+      const lines = [(leg.legType || 'Leg') + mode + (blocks.length > 1 && !titleInMode(leg.mode, b.title) ? ' · ' + b.title : '')];
       b.rows.forEach(r => {
         const val = textFromHtml(r[1]);
         if (!val) return;
