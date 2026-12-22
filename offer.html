@@ -22,6 +22,12 @@
   ноги = Cost. Те же строки в сводке стоимости оффера и в Copy the offer → Table / Text.
   Части приходят в legs[].fields: chinaDeliveryCost и ruFreightCost (после F0-34). Пока их нет —
   как раньше, одна строка Freight total. Ноги v1 и v5 не изменились.
+  С 22.12.2026 (F1-33, ADR-083): у CN-ноги «только граница» (набор v3, оболочка cn-border.html)
+  нет доставки — значит, в карточке ноги нет секции Delivery (ни Route, ни Transit, ни Trucks,
+  ни Delivery total). Остаётся только Border service, а срок ставки (Rate valid until) стоит
+  в этом же блоке — на виду. То же в Copy the offer → Table / Text.
+  Ногу узнаём по режимам: они есть и все равны Border service. У CN-ноги v1 в режимах есть
+  In China delivery — она показывается как раньше. Остальные ноги не тронуты.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -41,6 +47,8 @@
     ?mock=combo        одна combo-нога (v2: In China delivery + Border service + Road - FTL), Approved,
                        с частями цены (ADR-081): показать разбивку и Copy the offer
     ?mock=ru-border    одна нога «граница + FTL» (v4), Approved, китайской части нет (ADR-081)
+    ?mock=cn-border    CN-нога «только граница» (v3: Border service) + RU-нога FTL, Approved (ADR-083):
+                       у CN-ноги нет секции Delivery — только Border service, срок ставки в блоке границы
 -->
 <style>
   *{box-sizing:border-box}
@@ -337,7 +345,7 @@ const CTX = {
   mock:   (Q.get('mock') || '').trim(),
   api:    apiFromUrl || GAS_ENDPOINT
 };
-const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial', 'combo', 'ru-border'];
+const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial', 'combo', 'ru-border', 'cn-border'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
 
 /* Срез 17–18.12.2026: валюта одна — юань (ADR-046, пункт 1). */
@@ -481,11 +489,12 @@ function mockCall(action, extra) {
 /* Переход оффера в подставных данных: после создания ног он записан на оффер (ADR-039) */
 function mockOfferBorder() {
   if (MOCK_MODE === 'empty') return null;
+  if (MOCK_MODE === 'cn-border') return 'Suifenhe';
   return 'Alashankou';
 }
 function mockOfferStatus() {
   /* ADR-047, ADR-071: готовый оффер имеет Status = Approved. */
-  return ['approved', 'combo', 'ru-border'].indexOf(MOCK_MODE) >= 0 ? 'Approved' : 'Waiting for Cost Legs';
+  return ['approved', 'combo', 'ru-border', 'cn-border'].indexOf(MOCK_MODE) >= 0 ? 'Approved' : 'Waiting for Cost Legs';
 }
 function mockReply(action, extra) {
   if (MOCK_MODE === 'error') {
@@ -498,7 +507,7 @@ function mockReply(action, extra) {
       readAt: new Date().toISOString(),
       offer: {
         pageId: '432ef6fb424c8119b709f45d4e24a2e8',
-        name: 'ORD-2626 · FTL via Alashankou (TEST)',
+        name: MOCK_MODE === 'cn-border' ? 'ORD-2626 · FTL via Suifenhe (TEST)' : 'ORD-2626 · FTL via Alashankou (TEST)',
         orderNumber: 'ORD-2626',
         orderPageId: 'mock-order',
         status: mockOfferStatus(),
@@ -530,6 +539,7 @@ function mockLegs() {
 function buildMockLegs() {
   if (MOCK_MODE === 'empty') return [];
   if (MOCK_MODE === 'combo' || MOCK_MODE === 'ru-border') return buildSplitMockLegs();
+  if (MOCK_MODE === 'cn-border') return buildBorderOnlyMockLegs();
   const brd = MOCK.borderWritten || 'Alashankou';
   const cnCommon = { origin: 'Shangrao', destination: brd, cost: 12000, currency: 'CNY', qty: 2,
                      vehicleTypes: ['13.7 m'], vehicles: '2×13.7 m' };
@@ -617,6 +627,44 @@ function buildSplitMockLegs() {
   }];
 }
 
+/* Подставной оффер набора v3 (ADR-083, F1-33): CN-нога «только граница» (оболочка cn-border.html)
+   и RU-нога FTL. У CN-ноги доставки нет: Origin пустой (ADR-083 п.1), Cost пустой, Qty пустой,
+   машин нет; в режимах только Border service. Срок ставки CN-ноги — 31 Dec 2026, RU-ноги — 20 Dec 2026,
+   поэтому в сводке оффера Valid until = 20 Dec 2026, а в блоке границы виден свой срок — 31 Dec 2026. */
+function buildBorderOnlyMockLegs() {
+  const cn = { legType: 'CN Leg', pageId: 'mock-cn-border', name: 'ORD-2626 · CN leg · border only',
+    mode: ['Border service'], status: 'Approved', version: 1, submittedAt: '2026-12-10T06:20:00.000Z',
+    url: 'https://trasko-quotes.example/cn-border.html?legToken=mock-cn-border-token',
+    fields: Object.assign(emptyFields(), {
+      destination: 'Suifenhe', cost: null, currency: 'CNY', qty: null, vehicleTypes: [], vehicles: null,
+      rateValidUntil: '2026-12-31',
+      borderAgent: 'Sinotrans Border', fapiaoClearance: '6%', borderServicePerTruck: 42000,
+      borderHandlingPerTruck: 38000, borderOneDeclaration: 4000, borderExtraDeclaration: 1500,
+      reloadType: 'Forklift',
+      includedServices: ['Border warehouse handling and storage',
+        'Loading / weighing / photo fixation onto the international truck',
+        'One export declaration based on shipper’s documents'],
+      excludedServices: ['Additional charges related to China Customs inspection']
+    }) };
+  const ru = { legType: 'RU Leg', pageId: 'mock-ru', name: 'ORD-2626 · RU leg',
+    mode: ['Road - FTL'], status: 'Approved', version: 2, submittedAt: '2026-12-10T06:20:00.000Z',
+    url: 'https://trasko-quotes.example/ru-leg.html?legToken=mock-ru-token',
+    fields: Object.assign(emptyFields(), {
+      origin: 'Suifenhe', destination: 'Malmyzh', customsPoint: 'Chelyabinsk',
+      cost: 390000, currency: 'CNY', qty: 3, vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m',
+      estimatedTtLow: 10, estimatedTtHigh: 14, rateValidUntil: '2026-12-20',
+      freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
+      waitingRatePerDay: 1500, waitingCurrency: 'CNY',
+      guaranteeStatus: 'Charged on top, 0.1% of cargo value', guaranteeTariff: 0.01,
+      includedServices: ['International transportation freight to TSW', 'Transit declaration',
+        'Navigation E-Seal', 'Import Customs Clearance fee', 'Local charges at TSW'],
+      excludedServices: ['Customs Transit Guarantee fee 0.1% of cargo value',
+        'Cargo insurance', 'Charges related to Customs inspection procedures'],
+      comment: 'Guarantee is billed on top, 0.1% of cargo value.'
+    }) };
+  return [cn, ru];
+}
+
 /* ══════════════════════════════════════════════════════════════════
    4. Данные оффера: что где лежит
    ══════════════════════════════════════════════════════════════════ */
@@ -652,6 +700,13 @@ const isSplitRuLeg = leg => !!leg && leg.legType === 'RU Leg' &&
 /* Комбо-нога (v2): ещ‘ есть In China delivery. По ADR-080 у неё Origin — склад в Китае,
    а не переход, поэтому границу из полей ноги не прочитать. */
 const isComboLeg = leg => isSplitRuLeg(leg) && modeIs(leg, 'In China delivery');
+/* CN-нога «только граница» (ADR-083, F1-33: набор v3, оболочка cn-border.html).
+   Смотрим на режимы ноги, а не на её тип: режимы есть и все они — Border service.
+   У обычной CN-ноги (v1) в режимах есть In China delivery — она сюда не попадает. */
+const isBorderOnlyLeg = leg => {
+  const modes = ((leg && leg.mode) || []).map(m => bnorm(m)).filter(Boolean);
+  return modes.length > 0 && modes.every(m => m === 'border service');
+};
 /* Части цены для показа (ADR-081): In China delivery (если есть) · Border service × Qty ноги · RU freight.
    Ни одной части нет (ноги старых офферов, до F0-34) — null: показываем одно число, как раньше. */
 function splitParts(leg) {
@@ -1454,15 +1509,21 @@ function blocksFor(leg) {
   const f = leg.fields || {};
   const c = f.currency;
   if (leg.legType === 'CN Leg') {
+    /* ADR-083 (F1-33): у CN-ноги «только граница» доставки нет. Секции Delivery нет совсем:
+       ни Route, ни Transit, ни Agent, ни Fapiao transport, ни Trucks, ни Delivery total.
+       Остаётся блок Border service, а срок ставки (Rate valid until) стоит в нём же — на виду. */
+    const borderOnly = isBorderOnlyLeg(leg);
     const delivery = [], border = [];
-    push(delivery, 'Route', routeTxt(f));
-    push(delivery, 'Transit', ttTxt(f));
-    push(delivery, 'Agent', esc(f.selectedAgent));
-    push(delivery, 'Fapiao transport', esc(f.fapiaoTransport));
-    push(delivery, 'Rate valid until', f.rateValidUntil ? dmy(f.rateValidUntil) : '');
-    push(delivery, 'Trucks', trucksTxt(f));
-    if (moneyOf(leg) != null) {
-      push(delivery, 'Delivery total', money(moneyOf(leg), c), true);
+    if (!borderOnly) {
+      push(delivery, 'Route', routeTxt(f));
+      push(delivery, 'Transit', ttTxt(f));
+      push(delivery, 'Agent', esc(f.selectedAgent));
+      push(delivery, 'Fapiao transport', esc(f.fapiaoTransport));
+      push(delivery, 'Rate valid until', f.rateValidUntil ? dmy(f.rateValidUntil) : '');
+      push(delivery, 'Trucks', trucksTxt(f));
+      if (moneyOf(leg) != null) {
+        push(delivery, 'Delivery total', money(moneyOf(leg), c), true);
+      }
     }
     push(border, 'Border agent', esc(f.borderAgent));
     push(border, 'Border service per truck', money(f.borderServicePerTruck, c), true);
@@ -1471,11 +1532,14 @@ function blocksFor(leg) {
     push(border, 'Extra export declaration', money(f.borderExtraDeclaration, c));
     push(border, 'Fapiao clearance', esc(f.fapiaoClearance));
     push(border, 'Reload type', esc(f.reloadType));
+    if (borderOnly) push(border, 'Rate valid until', f.rateValidUntil ? dmy(f.rateValidUntil) : '');
     if (borderOf(leg) != null && qtyOf(ruLeg())) {
       push(border, 'Border service × ' + qtyOf(ruLeg()) + ' RU trucks',
         money(borderOf(leg), c) + ' × ' + qtyOf(ruLeg()) + ' = <b>' + money(borderOf(leg) * qtyOf(ruLeg()), c) + '</b>', true);
     }
-    return [{ title: 'Delivery', rows: delivery }, { title: 'Border service', rows: border }];
+    return borderOnly
+      ? [{ title: 'Border service', rows: border }]
+      : [{ title: 'Delivery', rows: delivery }, { title: 'Border service', rows: border }];
   }
   if (leg.legType === 'RU Leg') {
     const rows = [];
