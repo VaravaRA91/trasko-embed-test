@@ -780,7 +780,7 @@ const MOCK_PAYLOAD={
   estimatedTtLow:null, estimatedTtHigh:null, cost:null, currency:'CNY',
   rateValidUntil:'2026-12-31', selectedAgent:null,
   fapiaoTransport:null, vehicleTypes:[],
-  qty:1, vehicles:null,
+  qty:null, vehicles:null,
   includedServices:['Border warehouse handling and storage','Loading / weighing / photo fixation onto the international truck','One export declaration based on shipper\'s documents'],
   excludedServices:['Additional charges related to China Customs inspection'],
   borderServicePerTruck:1500, borderHandlingPerTruck:1000, borderOneDeclaration:500,
@@ -880,7 +880,8 @@ function showBootError(code,message){
 
 /* Полный payload Submit: ключи — ровно contract §9.12.4, ничего своего.
    ADR-075 (v3): доставки в этой ноге нет, поэтому Cost не пишется (null) —
-   в сводке пульта CN-нога даёт строку «border × N RU trucks». */
+   в сводке пульта CN-нога даёт строку «border × N RU trucks».
+   ADR-078: число машин тоже не наше — qty пустое (null), без заглушки 1. */
 function buildPayload(){
   const bs=svcRow(S.svcBS);
   return {
@@ -897,7 +898,7 @@ function buildPayload(){
     fapiaoTransport: null,
     fapiaoClearance: S.fapiaoBS||null,
     vehicleTypes: [],
-    qty: 1,
+    qty: null,
     vehicles: null,
     includedServices: bs.inc,
     excludedServices: bs.exc,
