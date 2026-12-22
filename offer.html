@@ -14,6 +14,9 @@
   С 21.12.2026 (ADR-071, F1-28): пульт только смотрит и показывает статус. Кнопки «Confirm offer» больше нет:
   оффер становится Approved сам, в конце Submit последней ноги (GAS v51). После перечитки offer.state
   пульт показывает статус оффера как он записан в базе.
+  С 22.12.2026 (F5-3, ADR-073 + уточнение, ADR-074): кнопка Word в блоке Copy the offer открывает страницу
+  листа КП на бланке (offer-letter.html) и сразу отдаёт файл Word; кнопка Letter открывает тот же лист
+  с печатью в PDF. В строке груза показывается Stackable, когда GAS отдаёт его в offer.cargo (F0-25).
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -194,6 +197,7 @@
   .btn.ghost:not(:disabled):hover{background:#f7f7f5;border-color:#c7d2e4}
   .btn.ghost:not(:disabled):active{transform:scale(.98)}
   .btn.ghost:disabled{color:#c0bfbc;cursor:not-allowed}
+  a.btn{text-decoration:none;display:inline-block;line-height:1.2}
   .iconbtn{border:1px solid rgba(55,53,47,.16);background:#fff;color:#5f5e5b;border-radius:5px;
     width:24px;height:24px;line-height:1;padding:0;margin-left:6px;font-size:14px;cursor:pointer;vertical-align:middle;
     transition:color .16s ease,border-color .16s ease,background-color .16s ease,transform .1s ease}
@@ -496,7 +500,7 @@ function mockReply(action, extra) {
         date: '2026-12-18',
         number: 'OFFT-18',
         cargo: { incoterms: 'DAP', name: 'Household appliances', hsCode: '8418 10 800',
-                 places: 24, weightKg: 18500, volumeM3: 62.5 }
+                 places: 24, weightKg: 18500, volumeM3: 62.5, stackable: false }
       },
       legsCount: legs.length,
       legs: legs
@@ -862,7 +866,19 @@ function cargoRows() {
   if (w != null && w !== '') push(rows, 'Gross weight', isNum(w) ? fmt(w) + ' kg' : esc(w));
   const v = first(['volumeM3', 'volume', 'totalVolume']);
   if (v != null && v !== '') push(rows, 'Volume', isNum(v) ? fmt(v) + ' m³' : esc(v));
+  /* Stackable (ADR-074, F1-29): показываем, когда GAS отдаёт его в offer.cargo (F0-25). */
+  const stk = first(['stackable', 'Stackable']);
+  if (stk != null && stk !== '') push(rows, 'Stackable', esc(stackableTxt(stk)));
   return rows;
+}
+/* Stackable словом: в заявке это может быть галочка, строка «Yes/No» или «Non-stackable». */
+function stackableTxt(v) {
+  if (v === true) return 'Yes';
+  if (v === false) return 'No (Non-stackable)';
+  const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  if (/^(true|yes|y|да|stackable|1)$/i.test(s)) return 'Yes';
+  if (/^(false|no|n|нет|non-?stackable|0)$/i.test(s)) return 'No (Non-stackable)';
+  return s;
 }
 
 /* Полный маршрут для клиента (ADR-061):
@@ -1111,6 +1127,20 @@ function showToast(text, bad) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.remove('on'); }, 2400);
 }
+/* Адрес страницы листа КП (offer-letter.html) рядом с пультом: те же pageId/token, что у пульта.
+   word=1 — страница сразу отдаёт файл Word на бланке (F5-3, ADR-073 уточнение 22.12.2026). */
+function letterUrl(word) {
+  const base = location.href.split('?')[0].split('#')[0];
+  const u = new URL('offer-letter.html', base);
+  const p = new URLSearchParams();
+  if (CTX.pageId) p.set('pageId', CTX.pageId);
+  if (CTX.token) p.set('token', CTX.token);
+  if (MOCK_MODE) p.set('mock', MOCK_MODE);
+  if ((Q.get('api') || '').trim()) p.set('api', (Q.get('api') || '').trim());
+  if (word) p.set('word', '1');
+  u.search = p.toString();
+  return u.toString();
+}
 function salesToolsHTML() {
   if (!isOfferReady()) return '';
   return '<div class="tools">' +
@@ -1119,7 +1149,10 @@ function salesToolsHTML() {
       '<div class="tline">' +
         '<button class="btn primary" id="copyClientBtn">Table</button>' +
         '<button class="btn ghost" id="copyTextClientBtn">Text</button>' +
-        '<button class="btn ghost" id="makeWordBtn" disabled title="Not connected yet — letterhead Word comes later (F5-3)">Word</button>' +
+        '<a class="btn ghost" id="makeWordBtn" href="' + esc(letterUrl(true)) + '" target="_blank" rel="noopener" ' +
+          'title="Commercial offer on the Trasko letterhead as a Word file (F5-3)">Word</a>' +
+        '<a class="btn ghost" id="makeLetterBtn" href="' + esc(letterUrl(false)) + '" target="_blank" rel="noopener" ' +
+          'title="Commercial offer on the Trasko letterhead — Print / Save PDF">Letter</a>' +
         '<div class="msg" id="copyMsg"></div>' +
       '</div>' +
       '<div class="tline">' +
