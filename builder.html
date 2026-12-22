@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Offer Builder</title>
 <!--
-  Конструктор заявки (ADR-054, ADR-055, F1-21, F1-24). Один файл, без внешних зависимостей.
+  Конструктор заявки (ADR-054, ADR-055, F1-21, F1-24, F1-32). Один файл, без внешних зависимостей.
   Живёт на том же хостинге: builder.html (копия — 50-publish/builder.html).
 
   Адрес:
@@ -28,6 +28,11 @@
     5. Клик по плитке разворачивает её на всю ширину: переходы (пилюли с пометкой exists),
        CN/RU responsible (запоминаются в localStorage), сводка «что создастся», кнопка Create.
        Повторный клик по плитке (вне настроек) — свернуть.
+    6. Если на выбранной границе оффер уже есть (ADR-082, F1-32): перед request.create
+       открывается окно «Offer for <граница> already exists: <имена>. Create another one?»
+       с кнопками Cancel / Create. Cancel — ничего не создаётся. Create — request.create
+       с allowRepeated: true, сервер создаёт второй оффер (имя с (2), (3)… — F0-35).
+       На границах без офферов окна нет, вызов как раньше (без allowRepeated).
 
   Что умеет сервер сейчас (§9.16.3, ADR-070, F1-25): request.create принимает borders[],
   responsible{cn,ru} и variant (v1…v5). Работают все пять наборов (ADR-075, F0-26, 22.12.2026):
@@ -44,7 +49,10 @@
    prefers-reduced-motion выключает всё.
 
   Проверка без сервера:
-    ?mock=1         заявка ORD-2720 с двумя офферами; request.create работает на выдуманных данных
+    ?mock=1         заявка ORD-2720 с четырьмя офферами; request.create работает на выдуманных данных
+                    и умеет allowRepeated (как сервер после F0-35)
+    ?mock=oldrepeat данные те же, но мок-сервер не понимает allowRepeated (как до F0-35):
+                    на повтор всегда отвечает repeated: true
     ?mock=nocreate  данные те же, но request.create считается не подключённым — кнопка выключена
 
   Ожидаемый ответ request.state (20-specs/gas-contract.md §9.16.2):
@@ -59,11 +67,13 @@
     { action: "request.create", token, requestPageId,
       borders: ["Alashankou", …],
       variant: "v1",
-      responsible: { cn: "<id | null>", ru: "<id | null>" } }
+      responsible: { cn: "<id | null>", ru: "<id | null>" },
+      allowRepeated: true }   /* только после OK в окне подтверждения (ADR-082) */
   Ответ (§9.16.3):
     { ok, action: "request.create", variant: "v1",
       offers: [{ border, offerPageId, url, repeated, legs }] }
-    repeated: false — оффер создан сейчас; true — оффер с этой границей уже был.
+    repeated: false — оффер создан сейчас; true — сервер новый не создал и вернул существующий
+    (страховка: если сервер ещё не знает allowRepeated или оффер появился между чтением и вызовом).
 -->
 <style>
   *{box-sizing:border-box}
@@ -194,6 +204,21 @@
   .legbar.cn{background:var(--cn-bar)}
   .legbar.ru{background:var(--ru-bar)}
 
+  /* окно подтверждения (ADR-082, F1-32): оффер на эту границу уже есть */
+  .modal{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;
+    background:rgba(31,41,55,.35);padding:16px}
+  .modal.on{display:flex}
+  .modal-box{background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px rgba(31,56,100,.22);
+    max-width:480px;width:100%;padding:16px 18px;animation:cfgIn .22s ease-out both}
+  .modal-h{font-size:13.5px;font-weight:700;color:var(--brand);margin-bottom:8px}
+  .modal-lines{font-size:12.5px;color:#374151;line-height:1.55}
+  .modal-lines b{color:var(--brand)}
+  .modal-q{font-size:13px;font-weight:600;color:var(--ink);margin:10px 0 14px}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px}
+  .btn.ghost{background:#fff;color:#37352f;border:1px solid #d9d9d6}
+  .btn.ghost:hover{background:#f7f7f5}
+  .btn.ghost:active{transform:scale(.98)}
+
   /* настройки под выбранной плиткой */
   .tilecfg{border-top:1px dashed var(--line);padding-top:12px;margin-top:2px;cursor:default;
     display:flex;flex-direction:column;gap:12px;animation:cfgIn .26s ease-out both}
@@ -294,6 +319,18 @@
   <div id="content"></div>
 </div>
 
+<div class="modal" id="confirmBox" role="dialog" aria-modal="true" aria-labelledby="confirmH" aria-hidden="true">
+  <div class="modal-box">
+    <div class="modal-h" id="confirmH">Offer already exists</div>
+    <div class="modal-lines" id="confirmLines"></div>
+    <div class="modal-q">Create another one?</div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="confirmCancel">Cancel</button>
+      <button class="btn primary" id="confirmOk">Create</button>
+    </div>
+  </div>
+</div>
+
 <div class="busy" id="busy" aria-hidden="true">
   <div class="busy-box">
     <div class="spinner"></div>
@@ -317,7 +354,7 @@ const CTX = {
   mock:   (Q.get('mock') || '').trim(),
   api:    apiFromUrl || GAS_ENDPOINT
 };
-const MOCK_MODE = CTX.mock ? (CTX.mock === 'nocreate' ? 'nocreate' : '1') : '';
+const MOCK_MODE = CTX.mock ? (CTX.mock === 'nocreate' ? 'nocreate' : (CTX.mock === 'oldrepeat' ? 'oldrepeat' : '1')) : '';
 
 /* Правило ADR-036. GAS выложил request.state и request.create на /exec (версия 31, 17.12.2026)
    и описал их в 20-specs/gas-contract.md §9.16 — кнопка включена.
@@ -592,17 +629,25 @@ function mockReply(action, extra) {
     }
     const offers = mockOffers();
     const borders = Array.isArray(extra.borders) ? extra.borders : [];
+    /* F0-35 (ADR-082): allowRepeated: true — создать второй оффер на ту же границу.
+       ?mock=oldrepeat изображает сервер до F0-35: флаг не понимает. */
+    const allowRepeated = extra.allowRepeated === true && MOCK_MODE !== 'oldrepeat';
+    const sameKey = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
     const reply = [];
     borders.forEach(b => {
-      const found = offers.find(o => String(o.border || '').toLowerCase() === String(b).toLowerCase());
-      if (found) {
+      const same = offers.filter(o => sameKey(o.border, b));
+      if (same.length && !allowRepeated) {
+        const found = same[0];
         reply.push({ border: b, offerPageId: found.offerPageId, url: found.url, repeated: true, legs: found.legs });
         return;
       }
-      const slug = String(b).toLowerCase().replace(/\W/g, '');
+      /* имя дубля по ADR-082: <номер> · FTL via <переход> (N), N = сколько уже есть + 1 */
+      const n = same.length + 1;
+      const numSuffix = same.length ? ' (' + n + ')' : '';
+      const slug = String(b).toLowerCase().replace(/\W/g, '') + (same.length ? '-' + n : '');
       const o = {
         offerPageId: 'mock-offer-' + slug,
-        name: 'ORD-2720 · FTL via ' + b,
+        name: 'ORD-2720 · FTL via ' + b + numSuffix,
         status: 'Draft',
         border: b,
         serviceType: 'FTL', variantKey: b,
@@ -715,9 +760,14 @@ function createConnected() {
 function selectedBorders() {
   return ST.borders.filter(b => ST.selected[b]);
 }
+function borderKey(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+function offersForBorder(border) {
+  const k = borderKey(border);
+  if (!k) return [];
+  return ST.offers.filter(o => borderKey(o.border || o.variantKey || '') === k);
+}
 function offerExists(border) {
-  if (!border) return false;
-  return ST.offers.some(o => String(o.border || '').toLowerCase() === String(border).toLowerCase());
+  return offersForBorder(border).length > 0;
 }
 function hintFor(code) {
   switch (code) {
@@ -743,17 +793,58 @@ function cfgState() {
   return { ok: true, msg: '' };
 }
 
-async function createOffers() {
+/* Окно подтверждения (ADR-082, F1-32): выбранные границы, где оффер уже есть. */
+let PENDING = null;
+function repeatedOnSelected() {
+  return selectedBorders()
+    .map(b => ({ border: b, offers: offersForBorder(b) }))
+    .filter(x => x.offers.length);
+}
+function openConfirm(dup, pending) {
+  PENDING = pending;
+  $('confirmLines').innerHTML = dup.map(x =>
+    'Offer for <b>' + esc(x.border) + '</b> already exists: ' +
+    esc(x.offers.map(o => o.name || o.pageId || 'offer').join(', ')) + '.'
+  ).join('<br>');
+  const box = $('confirmBox');
+  box.classList.add('on');
+  box.setAttribute('aria-hidden', 'false');
+  $('confirmCancel').focus();
+}
+function closeConfirm() {
+  PENDING = null;
+  const box = $('confirmBox');
+  if (!box) return;
+  box.classList.remove('on');
+  box.setAttribute('aria-hidden', 'true');
+}
+function confirmCreate() {
+  const p = PENDING;
+  closeConfirm();
+  if (!p) return;
+  sendCreate(p.variant, p.borders, true);
+}
+
+function createOffers() {
   const v = variantOf(ST.selVariant);
   if (ST.creating || !v || !v.supported || !cfgState().ok) return;
   const sel = selectedBorders();
+  const dup = repeatedOnSelected();
+  if (dup.length) { openConfirm(dup, { variant: v.id, borders: sel }); return; }
+  sendCreate(v.id, sel, false);
+}
+
+async function sendCreate(variantId, sel, allowRepeated) {
+  if (ST.creating) return;
   ST.creating = true; ST.action = null; ST.actionError = null;
   refreshCfg();
-  const r = await apiCall('request.create', {
+  const extra = {
     borders: sel,
-    variant: v.id,
+    variant: variantId,
     responsible: { cn: ST.respCN || null, ru: ST.respRU || null }
-  }, 'Creating offers…');
+  };
+  if (allowRepeated) extra.allowRepeated = true;
+  const r = await apiCall('request.create', extra, 'Creating offers…');
   ST.creating = false;
   if (r && r.ok) {
     /* §9.16.3: offers: [{border, offerPageId, url, repeated, legs}] */
@@ -764,12 +855,14 @@ async function createOffers() {
     ST.fresh = createdBorders.slice();
     const parts = [];
     if (createdBorders.length) parts.push('Created: ' + createdBorders.join(', ') + '.');
-    else if (!reusedBorders.length && result.length) parts.push('Done.');
-    if (reusedBorders.length) parts.push('Already existed (returned as is): ' + reusedBorders.join(', ') + '.');
+    if (reusedBorders.length) {
+      parts.push('Not created: the server returned the existing offer as is for ' + reusedBorders.join(', ') +
+        '. If this is after Create in the confirmation window, the server does not accept allowRepeated yet.');
+    }
     if (!parts.length) parts.push('Done.');
     ST.action = { cls: createdBorders.length ? (reusedBorders.length ? 'warn' : 'ok') : 'warn', text: parts.join(' ') };
     await reload(true);
-    toast(createdBorders.length ? 'Offer created — see "Offers in work" above' : 'Offer already exists — returned as is');
+    toast(createdBorders.length ? 'Offer created — see "Offers in work" above' : 'Not created: the server returned the existing offer as is');
     return;
   }
   const code = (r && r.code) || 'INTERNAL';
@@ -974,7 +1067,9 @@ function summaryHTML(v) {
   const picked = selectedBorders();
   if (!picked.length) return 'Nothing picked yet.';
   return 'Will be created:<br>' + picked.map(b => {
-    if (offerExists(b)) return '<b>' + esc(b) + '</b> — offer exists, it will be returned as is';
+    const ex = offersForBorder(b);
+    if (ex.length) return '<b>' + esc(b) + '</b> — offer already exists' + (ex.length > 1 ? ' (' + ex.length + ' offers)' : '') +
+      '; you will be asked to confirm, then a second offer is created';
     return '<b>' + esc(b) + '</b> — Draft offer + ' + v.legs.length + ' leg' + (v.legs.length > 1 ? 's' : '');
   }).join('<br>');
 }
@@ -1109,6 +1204,9 @@ document.addEventListener('click', e => {
     return;
   }
   if (e.target.id === 'createBtn') { createOffers(); return; }
+  if (e.target.id === 'confirmCancel') { closeConfirm(); toast('Nothing was created.'); return; }
+  if (e.target.id === 'confirmOk') { confirmCreate(); return; }
+  if (e.target.id === 'confirmBox') { closeConfirm(); toast('Nothing was created.'); return; }
   if (e.target.closest('.tilecfg')) return;   /* клики внутри настроек плитку не сворачивают */
   const t = e.target.closest('.tile');
   if (t) { selectVariant(t.getAttribute('data-tile')); return; }
@@ -1120,6 +1218,7 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('confirmBox').classList.contains('on')) { closeConfirm(); toast('Nothing was created.'); return; }
   if (e.key !== 'Enter' && e.key !== ' ') return;
   const t = e.target.closest && e.target.closest('.tile');
   if (t && !e.target.closest('.tilecfg')) { e.preventDefault(); selectVariant(t.getAttribute('data-tile')); }
