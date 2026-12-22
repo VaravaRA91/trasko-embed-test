@@ -14,9 +14,9 @@
   С 21.12.2026 (ADR-071, F1-28): пульт только смотрит и показывает статус. Кнопки «Confirm offer» больше нет:
   оффер становится Approved сам, в конце Submit последней ноги (GAS v51). После перечитки offer.state
   пульт показывает статус оффера как он записан в базе.
-  С 22.12.2026 (F5-3, ADR-073 + уточнение, ADR-074): кнопка Word в блоке Copy the offer открывает страницу
-  листа КП на бланке (offer-letter.html) и сразу отдаёт файл Word; кнопка Letter открывает тот же лист
-  с печатью в PDF. В строке груза показывается Stackable, когда GAS отдаёт его в offer.cargo (F0-25).
+  С 22.12.2026 (F5-9, решение владельца, ADR-079): кнопки Word и Letter в блоке Copy the offer серые и
+  не нажимаются — их выключили, пока не готовы шаблон КП и offer.letter. Table и Text работают как раньше.
+  В строке груза показывается Stackable, когда GAS отдаёт его в offer.cargo (F0-25).
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -1127,20 +1127,6 @@ function showToast(text, bad) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { if (toastEl) toastEl.classList.remove('on'); }, 2400);
 }
-/* Адрес страницы листа КП (offer-letter.html) рядом с пультом: те же pageId/token, что у пульта.
-   word=1 — страница сразу отдаёт файл Word на бланке (F5-3, ADR-073 уточнение 22.12.2026). */
-function letterUrl(word) {
-  const base = location.href.split('?')[0].split('#')[0];
-  const u = new URL('offer-letter.html', base);
-  const p = new URLSearchParams();
-  if (CTX.pageId) p.set('pageId', CTX.pageId);
-  if (CTX.token) p.set('token', CTX.token);
-  if (MOCK_MODE) p.set('mock', MOCK_MODE);
-  if ((Q.get('api') || '').trim()) p.set('api', (Q.get('api') || '').trim());
-  if (word) p.set('word', '1');
-  u.search = p.toString();
-  return u.toString();
-}
 function salesToolsHTML() {
   if (!isOfferReady()) return '';
   return '<div class="tools">' +
@@ -1149,10 +1135,10 @@ function salesToolsHTML() {
       '<div class="tline">' +
         '<button class="btn primary" id="copyClientBtn">Table</button>' +
         '<button class="btn ghost" id="copyTextClientBtn">Text</button>' +
-        '<a class="btn ghost" id="makeWordBtn" href="' + esc(letterUrl(true)) + '" target="_blank" rel="noopener" ' +
-          'title="Commercial offer on the Trasko letterhead as a Word file (F5-3)">Word</a>' +
-        '<a class="btn ghost" id="makeLetterBtn" href="' + esc(letterUrl(false)) + '" target="_blank" rel="noopener" ' +
-          'title="Commercial offer on the Trasko letterhead — Print / Save PDF">Letter</a>' +
+        '<button class="btn ghost" id="makeWordBtn" disabled ' +
+          'title="Word — coming later (F5-9, ADR-079)">Word</button>' +
+        '<button class="btn ghost" id="makeLetterBtn" disabled ' +
+          'title="Letter — coming later (F5-9, ADR-079)">Letter</button>' +
         '<div class="msg" id="copyMsg"></div>' +
       '</div>' +
       '<div class="tline">' +
