@@ -494,7 +494,8 @@ function vehicleTypesOf(list,T){
 /* Ставка границы за одну РФ-машину: handling + одна декларация (Extra — только справка) */
 function borderRate(){ return (+S.bsHandling||0) + (+S.bsDecl1||0); }
 function borderTotal(){ return borderRate() * ruQty(); }
-/* Одна сумма Cost: доставка + граница + FTL (ADR-075 п.4) */
+/* Одна сумма Cost = доставка по Китаю + граница × машины + RU freight (ADR-081).
+   Части уходят на сервер отдельными ключами: chinaDeliveryCost и ruFreightCost. */
 function grandTotal(){ return deliveryTotal() + borderTotal() + freightTotal(); }
 function waitTotal(){ return (+S.waitRate||0) * (ruQty()||1); }
 function ttLow(){ return (S.cnMin!==''&&S.ruMin!=='') ? (+S.cnMin)+(+S.ruMin) : ''; }
@@ -923,7 +924,7 @@ function updateCalc(){
     tb.innerHTML =
       '<div class="tl"><span>In China delivery</span><span>'+fmt(d)+' '+CUR+'</span></div>'+
       '<div class="tl ref"><span>Border service (rate '+fmt(rate)+' '+CUR+' × '+n+' truck'+(n===1?'':'s')+') — inside the total</span><span>'+fmt(b)+' '+CUR+'</span></div>'+
-      '<div class="tl"><span>FTL freight</span><span>'+fmt(f)+' '+CUR+'</span></div>'+
+      '<div class="tl"><span>RU freight</span><span>'+fmt(f)+' '+CUR+'</span></div>'+
       '<div class="tl sum"><span>Total cost (Cost)</span><span>'+fmt(t)+' '+CUR+'</span></div>';
   }
 }
@@ -1022,7 +1023,7 @@ function rows(){
   if(deliveryTotal()>0) out.push(['In China delivery', fmt(deliveryTotal())+' '+CUR]);
   if(borderRate()>0 && rq>0) out.push(['Border service × '+rq+' RU truck'+(rq>1?'s':''), fmt(borderTotal())+' '+CUR]);
   else if(borderRate()>0) out.push(['Border service per RU truck', fmt(borderRate())+' '+CUR+' — RU trucks not set']);
-  if(freightTotal()>0) out.push(['FTL freight', fmt(freightTotal())+' '+CUR]);
+  if(freightTotal()>0) out.push(['RU freight', fmt(freightTotal())+' '+CUR]);
   if(grandTotal()>0) out.push(['Total cost', fmt(grandTotal())+' '+CUR, true]);
 
   /* ── In China Delivery ── */
@@ -1229,8 +1230,10 @@ function renderRecorded(sentNow){
       roRow('Trucks',roVal(p.vehicles))+roRow('Qty',roVal(p.qty))+
       roRow('Rate valid until',p.rateValidUntil?dmy(p.rateValidUntil):'—')+
       '<tr class="sec"><td colspan="2">Cost</td></tr>'+
+      (p.chinaDeliveryCost!=null?roRow('In China delivery',roMoney(p.chinaDeliveryCost)):'')+
       roRow('Border service per truck',roMoney(bRate))+
       roRow('Border service total (inside Cost)',roMoney(bTot))+
+      (p.ruFreightCost!=null?roRow('RU freight',roMoney(p.ruFreightCost)):'')+
       roRow('Total cost',roMoney(p.cost),true)+
       '<tr class="sec"><td colspan="2">In China delivery</td></tr>'+
       roRow('Agent',roVal(p.selectedAgent))+
@@ -1328,8 +1331,11 @@ function buildPayload(){
     customsPoint: txtOrNull(S.customsClearance),
     estimatedTtLow: ttLow()!=='' ? numOrNull(ttLow()) : null,
     estimatedTtHigh: ttHigh()!=='' ? numOrNull(ttHigh()) : null,
-    /* Одна сумма Cost: доставка + граница + FTL (ADR-075 п.4) */
+    /* Одна сумма Cost = доставка по Китаю + граница × машины + RU freight (ADR-081) */
     cost: grandTotal()>0 ? grandTotal() : null,
+    /* Разбивка той же суммы отдельными ключами (ADR-081, F3-14) */
+    chinaDeliveryCost: deliveryTotal()>0 ? deliveryTotal() : null,
+    ruFreightCost: freightTotal()>0 ? freightTotal() : null,
     currency: CUR,
     rateValidUntil: txtOrNull(S.valid),
     selectedAgent: txtOrNull(S.agent),
