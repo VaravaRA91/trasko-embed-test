@@ -17,6 +17,11 @@
   С 22.12.2026 (F5-9, решение владельца, ADR-079): кнопки Word и Letter в блоке Copy the offer серые и
   не нажимаются — их выключили, пока не готовы шаблон КП и offer.letter. Table и Text работают как раньше.
   В строке груза показывается Stackable, когда GAS отдаёт его в offer.cargo (F0-25).
+  С 22.12.2026 (F1-31, ADR-081): у combo-ноги (v2) и ноги «граница + FTL» (v4) цена не одним числом,
+  а тремя (у v4 — двумя) строками: In China delivery, Border service × N RU trucks, RU freight, и итог
+  ноги = Cost. Те же строки в сводке стоимости оффера и в Copy the offer → Table / Text.
+  Части приходят в legs[].fields: chinaDeliveryCost и ruFreightCost (после F0-34). Пока их нет —
+  как раньше, одна строка Freight total. Ноги v1 и v5 не изменились.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -33,6 +38,9 @@
     ?mock=partial      CN Submitted, RU In progress: видно, какая нога ещё не отправлена
     ?mock=empty        ног нет: видно сообщение, что ноги создаются в конструкторе заявки
     ?mock=error        канал отвечает ошибкой: как выглядит понятный текст вместо пустого экрана
+    ?mock=combo        одна combo-нога (v2: In China delivery + Border service + Road - FTL), Approved,
+                       с частями цены (ADR-081): показать разбивку и Copy the offer
+    ?mock=ru-border    одна нога «граница + FTL» (v4), Approved, китайской части нет (ADR-081)
 -->
 <style>
   *{box-sizing:border-box}
@@ -329,7 +337,7 @@ const CTX = {
   mock:   (Q.get('mock') || '').trim(),
   api:    apiFromUrl || GAS_ENDPOINT
 };
-const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial'];
+const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial', 'combo', 'ru-border'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
 
 /* Срез 17–18.12.2026: валюта одна — юань (ADR-046, пункт 1). */
@@ -477,7 +485,7 @@ function mockOfferBorder() {
 }
 function mockOfferStatus() {
   /* ADR-047, ADR-071: готовый оффер имеет Status = Approved. */
-  return MOCK_MODE === 'approved' ? 'Approved' : 'Waiting for Cost Legs';
+  return ['approved', 'combo', 'ru-border'].indexOf(MOCK_MODE) >= 0 ? 'Approved' : 'Waiting for Cost Legs';
 }
 function mockReply(action, extra) {
   if (MOCK_MODE === 'error') {
@@ -521,6 +529,7 @@ function mockLegs() {
 }
 function buildMockLegs() {
   if (MOCK_MODE === 'empty') return [];
+  if (MOCK_MODE === 'combo' || MOCK_MODE === 'ru-border') return buildSplitMockLegs();
   const brd = MOCK.borderWritten || 'Alashankou';
   const cnCommon = { origin: 'Shangrao', destination: brd, cost: 12000, currency: 'CNY', qty: 2,
                      vehicleTypes: ['13.7 m'], vehicles: '2×13.7 m' };
@@ -566,6 +575,47 @@ function buildMockLegs() {
   }
   return [cn, ru];
 }
+/* Подставная combo-нога (v2) и нога «граница + FTL» (v4) с частями цены (ADR-081, F1-31).
+   Поля chinaDeliveryCost и ruFreightCost придут в legs[].fields после F0-34 —
+   в моке они уже есть, чтобы разбивку было видно без сервера.
+   Сумма частей равна Cost: 30 000 + 42 000 × 3 + 150 000 = 306 000 (комбо);
+   42 000 × 2 + 150 000 = 234 000 (граница + FTL, китайской части нет). */
+function buildSplitMockLegs() {
+  const combo = MOCK_MODE === 'combo';
+  const qty = combo ? 3 : 2;
+  const china = combo ? 30000 : null;      /* у ru-border китайской части нет — пусто */
+  const border = 42000;                     /* ставка за одну РФ-машину */
+  const freight = 150000;
+  const cost = (china || 0) + border * qty + freight;
+  const fields = Object.assign(emptyFields(), {
+    origin: combo ? 'Shangrao' : 'Alashankou',   /* ADR-080: у комбо Origin — склад в Китае */
+    destination: 'Malmyzh', customsPoint: 'Chelyabinsk',
+    estimatedTtLow: combo ? 15 : 10, estimatedTtHigh: combo ? 21 : 14,
+    rateValidUntil: '2026-12-20',
+    cost: cost, currency: 'CNY', qty: qty,
+    vehicleTypes: ['17.5 m'], vehicles: qty + '×17.5 m',
+    borderServicePerTruck: border, borderHandlingPerTruck: 38000, borderOneDeclaration: 4000,
+    chinaDeliveryCost: china, ruFreightCost: freight,
+    freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
+    waitingRatePerDay: 1500, waitingCurrency: 'CNY',
+    guaranteeStatus: 'Charged on top, 0.1% of cargo value', guaranteeTariff: 0.01,
+    includedServices: ['Pickup at shipper’s warehouse and delivery to the border warehouse',
+      'Cargo insurance', 'Loading services at origin',
+      'International transportation freight to TSW', 'Transit declaration',
+      'Navigation E-Seal', 'Import Customs Clearance fee'],
+    excludedServices: ['Customs Transit Guarantee fee 0.1% of cargo value',
+      'Charges related to Customs inspection procedures'],
+    comment: 'Combo leg: delivery, border and FTL in one card.'
+  });
+  return [{
+    legType: 'RU Leg', pageId: combo ? 'mock-ru-combo' : 'mock-ru-border',
+    name: combo ? 'ORD-2626 · RU leg · combo' : 'ORD-2626 · RU leg · border + FTL',
+    mode: combo ? ['In China delivery', 'Border service', 'Road - FTL'] : ['Border service', 'Road - FTL'],
+    status: 'Approved', version: 1, submittedAt: '2026-12-10T06:20:00.000Z',
+    url: 'https://trasko-quotes.example/' + (combo ? 'ru-combo.html' : 'ru-border.html') + '?legToken=mock-ru-token',
+    fields: fields
+  }];
+}
 
 /* ══════════════════════════════════════════════════════════════════
    4. Данные оффера: что где лежит
@@ -579,22 +629,61 @@ const moneyOf = leg => (leg && leg.fields && isNum(leg.fields.cost)) ? +leg.fiel
 const curOf = leg => CURRENCY; /* валюта одна — юань (ADR-046) */
 const borderOf = leg => (leg && leg.fields && isNum(leg.fields.borderServicePerTruck)) ? +leg.fields.borderServicePerTruck : null;
 
+/* ── части цены combo-ноги (v2) и ноги «граница + FTL» (v4) — ADR-081 (F1-31) ──
+   В legs[].fields они приходят под ключами chinaDeliveryCost и ruFreightCost (после F0-34).
+   На всякий случай читаем и имя свойства с пробелами: как GAS назовёт ключ — отсюда не видно.
+   Нет значения — null, строка тогда не показывается. */
+function partOf(leg, keys) {
+  const f = (leg && leg.fields) || {};
+  for (let i = 0; i < keys.length; i++) {
+    const v = f[keys[i]];
+    if (isNum(v)) return +v;
+  }
+  return null;
+}
+const chinaDeliveryOf = leg => partOf(leg, ['chinaDeliveryCost', 'China delivery cost']);
+const ruFreightOf = leg => partOf(leg, ['ruFreightCost', 'RU freight cost']);
+/* Набор режимов ноги (ADR-075): RU-нога, у которой граница и FTL в одной карточке —
+   комбо (v2: In China delivery + Border service + Road - FTL) или «граница + FTL» (v4).
+   У обычной RU-ноги (v1, v5) только Road - FTL — она сюда не попадает и показывается как раньше. */
+const modeIs = (leg, name) => ((leg && leg.mode) || []).some(m => bnorm(m) === bnorm(name));
+const isSplitRuLeg = leg => !!leg && leg.legType === 'RU Leg' &&
+  modeIs(leg, 'Border service') && modeIs(leg, 'Road - FTL');
+/* Комбо-нога (v2): ещ‘ есть In China delivery. По ADR-080 у неё Origin — склад в Китае,
+   а не переход, поэтому границу из полей ноги не прочитать. */
+const isComboLeg = leg => isSplitRuLeg(leg) && modeIs(leg, 'In China delivery');
+/* Части цены для показа (ADR-081): In China delivery (если есть) · Border service × Qty ноги · RU freight.
+   Ни одной части нет (ноги старых офферов, до F0-34) — null: показываем одно число, как раньше. */
+function splitParts(leg) {
+  if (!isSplitRuLeg(leg)) return null;
+  const china = chinaDeliveryOf(leg), freight = ruFreightOf(leg);
+  if (china == null && freight == null) return null;
+  const rate = borderOf(leg), qty = qtyOf(leg);
+  return {
+    china: china,
+    border: (rate != null && qty > 0) ? { rate: rate, qty: qty, total: rate * qty } : null,
+    freight: freight
+  };
+}
+
 /* ── переход оффера (ADR-039): одно поле, обе ноги смотрят только туда ── */
 const offerBorder = () => {
   const o = ST.offer || {};
   return String(o.border || o.borderCrossing || o.border_crossing || '').trim();
 };
-/* через какую границу посчитана нога: у китайской это Destination, у российской — Origin */
+/* через какую границу посчитана нога: у китайской это Destination, у российской — Origin.
+   У комбо-ноги (v2) перехода в полях нет (ADR-080) — не выдумываем его из склада. */
 function legBorder(leg) {
   const f = (leg && leg.fields) || {};
-  if (leg && leg.legType === 'RU Leg') return String(f.origin || '');
+  if (leg && leg.legType === 'RU Leg') return isComboLeg(leg) ? '' : String(f.origin || '');
   if (leg && leg.legType === 'CN Leg') return String(f.destination || '');
   return String(f.destination || f.origin || '');
 }
 
-/* Сводка стоимости (process.md, шаг 8, ADR-050):
-   доставка CN + border × машины RU + доставка RU = себестоимость, всё в юанях.
-   CN Cost — только доставка; border CN-ноги — ставка за одну машину × машины RU-ноги. */
+/* Сводка стоимости (process.md, шаг 8, ADR-050, ADR-081):
+   v1/v3: доставка CN + border CN-ноги × машины RU-ноги + доставка RU = себестоимость, всё в юанях.
+   v2/v4: у combo/ru-border ноги всё в одной карточке — в сводке три (у v4 — две) строки:
+   In China delivery + Border service × Qty ноги + RU freight; итог — её Cost. */
 function costLines() {
   const out = [], cn = cnLeg(), ru = ruLeg();
   const cnCost = moneyOf(cn), border = borderOf(cn);
@@ -604,14 +693,31 @@ function costLines() {
   if (cn && border != null && qtyOf(ru) > 0) {
     out.push({ label: 'CN leg · border × ' + qtyOf(ru) + ' RU trucks', amount: border * qtyOf(ru) });
   }
-  if (moneyOf(ru) != null) out.push({ label: 'RU leg · freight', amount: moneyOf(ru) });
+  if (ru) {
+    const sp = splitParts(ru);
+    if (sp) {
+      if (sp.china != null) out.push({ label: 'In China delivery', amount: sp.china });
+      if (sp.border) out.push({ label: 'Border service × ' + sp.border.qty + ' RU trucks', amount: sp.border.total });
+      if (sp.freight != null) out.push({ label: 'RU freight', amount: sp.freight });
+    } else if (moneyOf(ru) != null) {
+      out.push({ label: 'RU leg · freight', amount: moneyOf(ru) });
+    }
+  }
   extraLegs().forEach(l => {
     if (moneyOf(l) != null) out.push({ label: (l.legType || 'Extra leg'), amount: moneyOf(l) });
   });
   return out;
 }
+/* Total cost = сумма Cost ног (ADR-081): у combo/ru-border ноги Cost уже содержит все части.
+   У v1/v3 бордер CN-ноги в её Cost не входит — прибавляем отдельно (ADR-050). */
 function totalCost() {
-  return costLines().reduce((s, l) => s + (+l.amount || 0), 0);
+  const cn = cnLeg(), ru = ruLeg();
+  let total = 0;
+  if (moneyOf(cn) != null) total += moneyOf(cn);
+  if (cn && borderOf(cn) != null && qtyOf(ru) > 0) total += borderOf(cn) * qtyOf(ru);
+  if (moneyOf(ru) != null) total += moneyOf(ru);
+  extraLegs().forEach(l => { if (moneyOf(l) != null) total += moneyOf(l); });
+  return total;
 }
 /* Valid until = минимальная из дат ног (process.md, шаг 8) */
 function legDates() {
@@ -1290,7 +1396,8 @@ function legLinkHTML(leg) {
 /* через какую границу посчитана эта нога — чтобы расхождение было видно глазом */
 function borderLineHTML(leg) {
   const lb = legBorder(leg), ob = ST.border;
-  if (!lb) return '<div class="bordline">Through the border: <span class="chip none">not filled in the leg</span></div>';
+  if (!lb) return '<div class="bordline">Through the border: <span class="chip none">' +
+    (isComboLeg(leg) ? 'not stored in the combo leg' : 'not filled in the leg') + '</span></div>';
   const diff = ob && bnorm(ob) !== bnorm(lb);
   return '<div class="bordline">Through the border: <b>' + esc(lb) + '</b>' +
     (diff ? ' <span style="color:#8a5a17">· the offer says ' + esc(ob) + '</span>' : '') + '</div>';
@@ -1385,7 +1492,20 @@ function blocksFor(leg) {
     if (isNum(f.waitingRatePerDay)) {
       push(rows, 'Detention', money(f.waitingRatePerDay, f.waitingCurrency || c) + ' per truck per day after free time');
     }
-    push(rows, 'Freight total', money(f.cost, c), true);
+    /* ADR-081 (F1-31): у combo-ноги (v2) и ноги «граница + FTL» (v4) цена разбита:
+       In China delivery (у v4 нет) · Border service × Qty ноги · RU freight, итог = Cost. */
+    const sp = splitParts(leg);
+    if (sp) {
+      if (sp.china != null) push(rows, 'In China delivery', money(sp.china, c));
+      if (sp.border) {
+        push(rows, 'Border service × ' + sp.border.qty + ' RU trucks',
+          money(sp.border.rate, c) + ' × ' + sp.border.qty + ' = <b>' + money(sp.border.total, c) + '</b>');
+      }
+      if (sp.freight != null) push(rows, 'RU freight', money(sp.freight, c));
+      push(rows, 'Leg total', money(f.cost, c), true);
+    } else {
+      push(rows, 'Freight total', money(f.cost, c), true);
+    }
     return [{ title: 'FTL · international part', rows: rows }];
   }
   /* Extra Leg: показываем всё, что реально записано, без придуманных блоков */
