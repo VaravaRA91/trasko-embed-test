@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cost Leg — RU · delivery + border + FTL</title>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --brand:#1f3864;
+    --brand-soft:#eef2f8;
+    --ink:#1f2937;
+    --muted:#6b7280;
+    --line:#d9d9d9;
+  }
+  body{margin:0;background:#fff;color:var(--ink);
+    font:14px/1.55 "Segoe UI",Calibri,-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .page{max-width:920px;margin:0;padding:20px 16px 100px}
+
+  .ctx{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+  .ctx h1{font-size:20px;font-weight:700;margin:0 0 4px;letter-spacing:-.01em;color:var(--brand)}
+  .ctx .meta{color:var(--muted);font-size:12.5px}
+  .right{flex:none;text-align:right}
+  .status{display:inline-block;font-size:11.5px;font-weight:500;padding:3px 9px;border-radius:3px;
+    background:#f1f0ee;color:#5f5e5b;white-space:nowrap;
+    transition:background-color .15s ease,color .15s ease}
+  .status.sub{background:#e5f2ea;color:#22684a}
+  .save{font-size:11px;color:#9b9a97;margin-top:5px}
+
+  .body{display:flex;gap:22px;align-items:flex-start}
+  .body > .card{flex:1;min-width:0}
+  .stepper{flex:0 0 166px;display:flex;flex-direction:column;gap:1px;margin:0;position:sticky;top:10px}
+  .st{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#9b9a97;width:100%;text-align:left;
+    padding:6px 8px 6px 6px;border-radius:6px;cursor:pointer;border:0;background:none;font-family:inherit;
+    transition:background-color .15s ease,color .15s ease}
+  .st .dot{width:18px;height:18px;border-radius:50%;background:#f1f0ee;color:#9b9a97;
+    display:flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;
+    transition:background-color .15s ease,color .15s ease}
+  .st.active{background:var(--brand-soft);color:var(--brand)}
+  .st.active .dot{background:var(--brand);color:#fff}
+  .st.done{color:#5f5e5b}
+  .st.done .dot{background:#dbeddf;color:#22684a}
+  .st.locked{cursor:default;opacity:.55}
+
+  .card{border:1px solid var(--line);border-radius:6px;padding:20px 22px;min-height:320px;
+    transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+  .card:hover{transform:translateY(-1px);box-shadow:0 2px 8px rgba(31,56,100,.07)}
+  #stage section:not(.hidden){animation:fadeIn .22s ease-out}
+  .card h2{font-size:15px;font-weight:700;margin:0 0 4px;color:var(--brand);letter-spacing:.01em}
+  .card .lead{color:var(--muted);font-size:12.5px;margin:0 0 18px}
+
+  .f{margin-bottom:10px}
+  .f:last-child{margin-bottom:0}
+  .f > label{display:block;font-size:12px;font-weight:500;color:#5f5e5b;margin-bottom:4px}
+  .f > label .opt{font-weight:400;color:#9b9a97}
+  .f > label.inline{display:flex;align-items:center;gap:7px;font-weight:400;font-size:12px;color:#5f5e5b;margin:6px 0 0}
+  .f > label.inline input{width:14px;height:14px;flex:none;margin:0}
+  .f > label.req::after{content:' *';color:#b7791f}
+  .row{display:flex;gap:8px}
+  .row > *{flex:1}
+  .row .narrow{flex:0 0 96px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid2 .full{grid-column:1/-1}
+
+  select,input,textarea{width:100%;padding:6px 8px;border:1px solid rgba(55,53,47,.16);
+    border-radius:4px;background:#fff;font:inherit;font-size:13px;color:#37352f;
+    transition:border-color .15s ease,box-shadow .15s ease}
+  select:focus,input:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.3);border-color:#2383e2}
+  select:disabled,input:disabled{background:#fbfbfa;color:#787774}
+  textarea{resize:vertical;min-height:48px}
+
+  .seg{display:inline-flex;border:1px solid rgba(55,53,47,.14);border-radius:6px;overflow:hidden;background:#fff}
+  .seg button{border:0;background:#fff;padding:6px 14px;font:inherit;font-size:12.5px;line-height:1.25;
+    color:#5f5e5b;cursor:pointer;transition:background-color .15s ease,color .15s ease,transform .1s ease}
+  .seg button:active{transform:scale(.98)}
+  .seg button + button{border-left:1px solid rgba(55,53,47,.14)}
+  .seg button:hover{background:#fbfbfa}
+  .seg button.on{background:var(--brand-soft);color:var(--brand);font-weight:600}
+  .seg.missing{border-color:#e0a13a;box-shadow:0 0 0 2px rgba(224,161,58,.18)}
+
+  .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+  .chip{border:1px solid rgba(55,53,47,.16);background:#fff;border-radius:20px;
+    padding:1px 8px;font:inherit;font-size:10.5px;color:#787774;cursor:pointer;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .1s ease}
+  .chip:hover{background:#f1f6fd;border-color:#b8d4f5;color:#2b4f8f}
+  .chip:active{transform:scale(.98)}
+
+  .trow{display:grid;grid-template-columns:1fr 54px 118px 24px;gap:6px;margin-bottom:6px;align-items:center}
+  .thead{display:grid;grid-template-columns:1fr 54px 118px 24px;gap:6px;margin-bottom:4px}
+  .thead span{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:#9b9a97}
+  .trow .tqty{text-align:center}
+  .trow .tcost{text-align:right;font-size:14px;padding-right:8px}
+  .cblock{margin:-2px 0 8px 0;padding:9px 11px 3px;background:#fbfbfa;border:1px solid #f0efed;border-radius:5px}
+  .cblock .crow{display:flex;gap:10px;flex-wrap:wrap}
+  .cblock .f{margin-bottom:6px}
+  .cblock .f > label{font-size:11.5px}
+  .del{background:#fff;border:1px solid rgba(55,53,47,.16);border-radius:4px;height:29px;
+    cursor:pointer;color:#9b9a97;font-size:14px;line-height:1;padding:0;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .1s ease}
+  .del:hover{background:#f7f7f5;border-color:#c9c7c2;color:#5f5e5b}
+  .del:active{transform:scale(.98)}
+  .add{background:#fff;border:1px dashed rgba(55,53,47,.22);border-radius:4px;
+    padding:4px 10px;cursor:pointer;color:#5f5e5b;font:inherit;font-size:12px;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .1s ease}
+  .add:hover{background:#f7f7f5;border-color:#c9c7c2}
+  .add:active{transform:scale(.98)}
+  .note{background:#f7f7f5;border-radius:4px;padding:7px 10px;font-size:11.5px;color:#5f5e5b;margin-top:6px}
+  .note.cap{background:var(--brand-soft);color:var(--brand)}
+
+  .subsec{margin:16px 0 4px;padding-top:14px;border-top:1px solid #eeedea}
+  .subsec:first-of-type{border-top:0;padding-top:0;margin-top:0}
+  .sub-h{font-size:11px;letter-spacing:.05em;text-transform:uppercase;font-weight:700;color:var(--brand);margin:0 0 10px}
+  .total-box{background:#f7f7f5;border:1px solid #e9e9e7;border-radius:6px;padding:10px 12px;font-size:12.5px;color:#5f5e5b}
+  .total-box .tl{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+  .total-box .tl.ref{color:#9b9a97;font-size:12px}
+  .total-box .tl.sum{margin-top:6px;padding-top:8px;border-top:1px solid #e3e2df;font-weight:700;color:var(--brand);font-size:13.5px}
+
+  .cargo-box{background:#f7f7f5;border:1px solid #eeedea;border-radius:6px;padding:10px 12px;margin-bottom:16px;font-size:12px}
+  .cargo-box .ch{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--brand);margin-bottom:6px}
+  .cargo-box .ro{font-weight:400;text-transform:none;letter-spacing:0;color:#9b9a97}
+  .cargo-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+  .cargo-grid .ci{display:flex;gap:6px;min-width:0}
+  .cargo-grid .ck{color:#787774;flex:none}
+  .cargo-grid .cv{color:#1f2937;font-weight:500;overflow-wrap:anywhere}
+  @media(max-width:560px){ .cargo-grid{grid-template-columns:1fr} }
+
+  .flist{display:flex;flex-direction:column;gap:0}
+  .fline{display:flex;align-items:flex-start;gap:14px;padding:10px 0;border-bottom:1px solid #f4f4f2}
+  .fline:last-child{border-bottom:0}
+  .fline > .f{flex:1;margin-bottom:0}
+  .fline > input{flex:0 0 118px;text-align:right;margin-top:1px}
+  .fhint{font-size:11px;color:#9b9a97;line-height:1.35;margin-top:2px}
+
+  .svc{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid #f4f4f2}
+  .svc-item:last-child .svc{border-bottom:0}
+  .svc .nm{flex:1;font-size:13px}
+  .svc-group{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:700;color:var(--brand);margin:14px 0 4px}
+  .svc-group:first-child{margin-top:0}
+  .sw{display:inline-flex;border:1px solid rgba(55,53,47,.16);border-radius:20px;overflow:hidden;flex:none;background:#fff}
+  .sw button{border:0;background:#fff;padding:3px 9px;font:inherit;font-size:11.5px;color:#9b9a97;cursor:pointer;
+    transition:background-color .15s ease,color .15s ease}
+  .sw button.on.in{background:#e5f2ea;color:#22684a;font-weight:600}
+  .sw button.on.ex{background:#f7ecdc;color:#8a5a17;font-weight:600}
+  .subrow{display:flex;align-items:flex-start;gap:10px;padding:6px 0 10px 0;margin-top:-4px}
+  .subrow .subname{flex:1;padding-top:2px}
+  .subrow .subname .st{font-size:12px;color:#5f5e5b;font-weight:500}
+  .subrow .subname .sd{font-size:11px;color:#9b9a97;line-height:1.35;margin-top:2px;max-width:340px}
+  .subrow .rateIn{flex:0 0 100px;text-align:right;padding:4px 8px;font-size:13px}
+  .subrow .subhint{flex:0 0 auto;font-size:11.5px;color:#787774;text-align:right;padding-top:6px;white-space:nowrap}
+
+  table.doc{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.doc td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
+  .svc2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .svc2 .col{border:1px solid #e9e9e7;border-radius:6px;padding:9px 11px}
+  .svc2 .h{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:600;margin-bottom:6px}
+  .svc2 .h.in{color:#22684a}
+  .svc2 .h.ex{color:#b7791f}
+  .svc2 ul{margin:0;padding-left:15px;font-size:12px;line-height:1.5}
+  .svc2 li{margin-bottom:2px}
+  .svc2 li.none{list-style:none;margin-left:-15px;color:#9b9a97}
+  @media(max-width:560px){ .svc2{grid-template-columns:1fr} }
+  table.doc td.k{width:200px;color:#5f5e5b;background:#fbfbfa}
+  table.doc tr.total td{background:var(--brand-soft);font-weight:700;color:var(--brand)}
+  table.doc tr.sec td{background:var(--brand);font-weight:600;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#fff}
+
+  .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.95);
+    backdrop-filter:blur(6px);border-top:1px solid #e9e9e7;padding:10px 16px}
+  .bar .in{max-width:920px;margin:0;display:flex;align-items:center;gap:8px}
+  .bar .msg{flex:1;font-size:11.5px;color:#9b9a97}
+  .btn{border:0;border-radius:5px;padding:7px 13px;font:inherit;font-size:13px;font-weight:500;cursor:pointer;
+    transition:background-color .16s ease,border-color .15s ease,color .15s ease,transform .1s ease,box-shadow .16s ease}
+  .btn.primary{background:var(--brand);color:#fff}
+  .btn.primary:not(:disabled):hover{background:#17305a;box-shadow:0 1px 4px rgba(31,56,100,.35)}
+  .btn.primary:not(:disabled):active{transform:scale(.98)}
+  .btn.primary:disabled{background:#e3e3e1;color:#9b9a97;cursor:not-allowed}
+  .btn.ghost{background:#fff;border:1px solid rgba(55,53,47,.16);color:#37352f}
+  .btn.ghost:not(:disabled):hover{background:#f7f7f5;border-color:#c9c7c2}
+  .btn.ghost:not(:disabled):active{transform:scale(.98)}
+  .btn.ghost:disabled{color:#c0bfbc;cursor:not-allowed}
+  .btn.ok{background:#e5f2ea;color:#22684a}
+  .hidden{display:none !important}
+  .missing{border-color:#e0a13a !important;box-shadow:0 0 0 2px rgba(224,161,58,.18) !important}
+  .err{color:#b7791f;font-size:11.5px;margin-top:4px;line-height:1.35}
+  .spin-ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:50;
+    background:rgba(255,255,255,.66)}
+  .spin-ov.hidden{display:none !important}
+  .spin{display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 22px;
+    background:#fff;border:1px solid #e9e9e7;border-radius:10px;box-shadow:0 4px 16px rgba(31,56,100,.12)}
+  .spin-ring{width:32px;height:32px;border-radius:50%;border:3px solid #dde3ee;border-top-color:var(--brand)}
+  .spin-txt{font-size:12.5px;color:#5f5e5b}
+  .send-err{background:#fdf4e7;border:1px solid #e0a13a;border-radius:6px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;color:#7a4d0f;
+    animation:rowIn .26s ease-out both}
+  .send-err .t{font-weight:600;margin-bottom:3px}
+  .send-err .d{font-size:12px;line-height:1.4}
+  .send-err ul{margin:6px 0 0;padding-left:18px;font-size:12px;line-height:1.45}
+
+  @media(max-width:760px){
+    .body{display:block}
+    .stepper{flex-direction:row;flex-wrap:wrap;gap:4px;margin:0 0 14px;position:static}
+    .st{width:auto;border-radius:20px;padding:4px 9px 4px 5px}
+  }
+  @media(max-width:560px){ .grid2{grid-template-columns:1fr} .trow{grid-template-columns:1fr 52px 96px 26px} }
+
+  .back-link{display:inline-block;font-size:12.5px;color:var(--brand);text-decoration:none;margin-bottom:6px;
+    border-bottom:1px solid transparent;transition:color .15s ease,border-color .15s ease}
+  .back-link:hover{color:#17305a;border-bottom-color:#17305a}
+
+  .toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%) translateY(16px);opacity:0;pointer-events:none;
+    background:#1f2937;color:#fff;font-size:12.5px;padding:9px 14px;border-radius:6px;max-width:90vw;z-index:100;
+    transition:opacity .22s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes rowIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  @keyframes fresh{0%{background:#e7f1fd}100%{background:transparent}}
+  .new-row{animation:rowIn .26s ease-out both}
+  .fresh{animation:fresh 1.6s ease-out}
+  .new-row.fresh{animation:rowIn .26s ease-out both,fresh 1.6s ease-out}
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="ctx">
+    <div>
+      <a class="back-link hidden" id="backOffer" href="#">← Back to offer</a>
+      <h1>In China delivery + Border service + FTL · Russia leg</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="right">
+      <div class="status" id="status">Draft</div>
+      <div class="save" id="save"></div>
+    </div>
+  </div>
+
+  <div class="body">
+  <div class="stepper" id="stepper"></div>
+
+  <div class="card" id="stage">
+    <section data-id="rate"></section>
+    <section data-id="free" class="hidden"></section>
+    <section data-id="svc" class="hidden"></section>
+    <section data-id="review" class="hidden"></section>
+    <section data-id="boot" class="hidden"></section>
+    <section data-id="rec" class="hidden"></section>
+  </div>
+  </div>
+</div>
+
+<div class="spin-ov hidden" id="spinOv" role="status" aria-live="polite">
+  <div class="spin"><div class="spin-ring"></div><div class="spin-txt" id="spinTxt">Loading…</div></div>
+</div>
+
+<div class="bar" id="bar">
+  <div class="in">
+    <button class="btn ghost" id="back">Back</button>
+    <div class="msg" id="msg"></div>
+    <button class="btn ghost" id="copyText" style="display:none">Copy as text</button>
+    <button class="btn primary" id="next">Next</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ─────────── адрес сервера (ADR-042) ─────────── */
+const GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3SKOxIIyuHw9BgxGWlFXlu4Dgp1fdAI7KSG5wyUsmdIeEF30SE5y9mK13GTrXGAWTcQ/exec';
+
+const Q = new URLSearchParams(location.search);
+const CTX = {
+  pageId: (Q.get('pageId') || '').trim(),
+  token:  (Q.get('token')  || '').trim(),
+  api:    (Q.get('api')    || '').trim() || GAS_ENDPOINT,
+  fresh:  Q.get('fresh') === '1'
+};
+
+/* ─────────── контекст ноги (ADR-039, ADR-046, ADR-076) ─────────── */
+const LEG = {
+  gateway:'',          /* context.origin — переход (GAS пишет его в Origin RU-ноги) */
+  unloadingPoint:'',
+  loadingPoint:'',     /* Loading point заявки (F0-14) — подставляется в From доставки */
+  requestNumber:'',
+  cargo:null,
+  cargoValue:null
+};
+
+let REM = { version:0, status:'', submittedAt:null, payload:null, offerUrl:'' };
+
+function safeHttpUrl(u){
+  const s=String(u==null?'':u).trim();
+  if(!s) return '';
+  try{ const x=new URL(s, location.href); return (x.protocol==='http:'||x.protocol==='https:')?x.href:''; }catch(e){ return ''; }
+}
+function renderOfferLink(){
+  const a=$('backOffer'); if(!a) return;
+  const url=safeHttpUrl(REM.offerUrl);
+  if(!url){ a.classList.add('hidden'); a.removeAttribute('href'); return; }
+  a.href=url;
+  a.classList.remove('hidden');
+}
+
+function draftKey(){ return 'leg:'+CTX.pageId+':v'+REM.version; }
+
+const CUR = 'CNY';
+
+/* переходы — 11 названий из опций оффера (ADR-040) */
+const BORDERS = ['Manzhouli','Heihe','Suifenhe','Tongjiang','Dongning','Horgos',
+  'Alashankou','Baktu','Jimunai','Dulata','Eren-hoto'];
+
+/* ── машины доставки по Китаю (5 китайских типов + Custom) ── */
+const TYPES_DELIVERY = {
+  t96:  {name:'9.6 m High-Sided Truck',                l:3.50, w:2.40,h:2.70,t:18.0,note:'payload 14–18 t, upper limit shown'},
+  t137r:{name:'13.7 m Refrigerated Semi-Trailer',       l:13.20,w:2.40,h:2.50,t:26.0},
+  t137s:{name:'13.7 m Step-Deck Semi-Trailer',         l:13.70,w:3.00,h:3.00,t:33.0,note:'lower deck 3.5 m / 3.0 m high, upper deck 4.2 m / 2.8 m'},
+  t13sd:{name:'13 m High-Sided Step-Deck Semi-Trailer',l:12.80,w:2.45,h:2.75,t:33.0,note:'lower deck 8.6 m / 2.75 m high, upper deck 4.2 m / 2.45 m'},
+  t175s:{name:'17.5 m Step-Deck Semi-Trailer',         l:17.50,w:3.00,h:3.00,t:33.0,note:'lower deck 13.3 m / 3.0 m high, upper deck 4.2 m / 2.8 m'},
+  custom:{name:'Custom vehicle', custom:true}
+};
+
+/* ── машины FTL (8 российских типов + Custom) ── */
+const TYPES_FTL = {
+  t133r:{name:'13.3 m Refrigerated Semi-Trailer',      l:13.30,w:2.46,h:2.59,t:21.5},
+  t72l: {name:'4.25–7.2 m Light-Duty Truck',           l:7.20, w:2.44,h:2.50,t:4.9},
+  t163: {name:'16.3 m Long Curtainside Semi-Trailer',  l:16.30,w:2.47,h:2.68,t:21.0},
+  t165: {name:'16.5 m Long Curtainside Semi-Trailer',  l:16.50,w:2.48,h:2.68,t:24.0},
+  t136: {name:'13.6 m Curtainside Semi-Trailer',       l:13.60,w:2.45,h:2.69,t:22.0},
+  t136d:{name:'13.6 m Double-Decker Semi-Trailer',     l:13.60,w:2.45,h:2.68,t:22.0},
+  t134s:{name:'13.4 m Insulated Semi-Trailer (from Suifenhe)',   l:13.40,w:2.40,h:2.50,t:21.0},
+  t135s:{name:'13.5 m Curtainside Semi-Trailer (from Suifenhe)', l:13.50,w:2.45,h:2.60,t:22.0},
+  custom:{name:'Custom vehicle', custom:true}
+};
+const EMPTY_CUSTOM = {name:'',t:'',l:'',w:'',h:''};
+function num1(v){ return v===''||v==null ? '' : (Math.round((+v)*100)/100).toString(); }
+function truckName(t,T){
+  if(!t||!t.type) return '';
+  if(T[t.type]&&T[t.type].custom) return (t.custom&&String(t.custom.name).trim())||'Custom vehicle';
+  return T[t.type]?T[t.type].name:'—';
+}
+function truckTon(t,T){
+  if(!t||!t.type) return '';
+  if(T[t.type]&&T[t.type].custom) return (+(t.custom&&t.custom.t)>0)?num1(t.custom.t)+' t':'';
+  return T[t.type].t+' t';
+}
+function truckBrief(t,T){ const n=truckName(t,T), ton=truckTon(t,T); return n+(ton?' · '+ton:''); }
+function truckOption(t,T){
+  if(T[t.type]&&T[t.type].custom){
+    const c=t.custom||EMPTY_CUSTOM, d=[c.l,c.w,c.h].filter(x=>(+x)>0).map(num1).join(' × ');
+    return 'Custom vehicle'+(c.t?' — '+num1(c.t)+' t':'')+(d?' · '+d+' m':'');
+  }
+  const k=T[t.type];
+  return k.name+' — '+k.t+' t · '+k.l+' × '+k.w+' × '+k.h+' m'+(k.note?' ('+k.note+')':'');
+}
+
+/* Услуги одной карточки — все 17 опций базы, без дублей, названия точно как в базе (ADR-072). */
+const SVC_LIST = [
+  {g:'Delivery services', name:"Pickup at shipper's warehouse and delivery to the border warehouse"},
+  {g:'Delivery services', name:'Loading services at origin'},
+  {g:'Delivery services', name:'Packing / marking / materials'},
+  {g:'Border services', name:'Border warehouse handling and storage'},
+  {g:'Border services', name:'Loading / weighing / photo fixation onto the international truck'},
+  {g:'Border services', name:"One export declaration based on shipper's documents"},
+  {g:'Border services', name:'Additional charges related to China Customs inspection'},
+  {g:'FTL services', name:'International Transportation Freight to TSW'},
+  {g:'FTL services', name:'Delivery to consignee warehouse from TSW'},
+  {g:'FTL services', name:'Customs Transit Guarantee fee', rate:{type:'percent', label:'Tariff, % of cargo value', placeholder:'%'}},
+  {g:'FTL services', name:'Transit declaration'},
+  {g:'FTL services', name:'Navigation E-Seal'},
+  {g:'FTL services', name:'Cargo insurance'},
+  {g:'FTL services', name:'Import Customs Clearance fee'},
+  {g:'FTL services', name:'Local charges at TSW'},
+  {g:'FTL services', name:'Handling operations at consignee warehouse'},
+  {g:'FTL services', name:'Charges related to Overseas Customs inspection procedures'}
+];
+
+const CITIES_RU = [
+  'Moscow','Saint Petersburg','Novosibirsk','Yekaterinburg','Kazan','Nizhny Novgorod',
+  'Chelyabinsk','Samara','Omsk','Rostov-on-Don','Ufa','Krasnoyarsk','Voronezh','Perm',
+  'Volgograd','Krasnodar','Saratov','Tyumen','Tolyatti','Izhevsk','Barnaul','Ulyanovsk',
+  'Irkutsk','Khabarovsk','Yaroslavl','Vladivostok','Makhachkala','Tomsk','Orenburg','Kemerovo'
+];
+const CUSTOMS_POINTS = ['Moscow','Chelyabinsk','Ekaterinburg','Perm','Zabaykalsk','Blagoveshchensk','Khabarovsk'];
+
+const STEPS = [
+  {id:'rate',      label:'Route & rates'},
+  {id:'free',      label:'Free time'},
+  {id:'svc',       label:'Services'},
+  {id:'review',    label:'Review & submit'}
+];
+
+function svcDefaults(){
+  return SVC_LIST.map(s=>({name:s.name,group:s.g,on:null,rate:'',
+    rateLabel:s.rate?s.rate.label:null,rateType:s.rate?s.rate.type:null,ratePlaceholder:s.rate?s.rate.placeholder:null}));
+}
+
+function defaults(){
+  return {
+    step:0,
+    /* In China delivery */
+    origin:'', dest:'', cnMin:'', cnMax:'', mode:'', ltlRate:'',
+    agent:'', fapiao:'',
+    trucksCN:[{type:'',qty:'',cost:''}],
+    /* Border service */
+    borderAgent:'', bsHandling:'', bsDecl1:'', bsDeclX:'', fapiaoBS:'', reload:'',
+    /* FTL */
+    unloading:'', customsClearance:'', customsSame:false, ruMin:'', ruMax:'',
+    valid:'', comment:'',
+    trucksFtl:[{type:'',qty:'',cost:''}],
+    /* Free time */
+    freeChina:'', freeCustoms:'', freeUnloading:'', waitRate:'',
+    svc:svcDefaults(),
+    savedAt:null
+  };
+}
+let S=defaults();
+function load(){
+  try{
+    const r=localStorage.getItem(draftKey());
+    if(!r) return null;
+    const d=Object.assign(defaults(),JSON.parse(r));
+    if(!(d.step>=0) || d.step>STEPS.length-1) d.step = STEPS.length-1;
+    if(!Array.isArray(d.trucksCN)||!d.trucksCN.length) d.trucksCN=[{type:'',qty:'',cost:''}];
+    if(!Array.isArray(d.trucksFtl)||!d.trucksFtl.length) d.trucksFtl=[{type:'',qty:'',cost:''}];
+    if(!Array.isArray(d.svc)) d.svc = [];
+    d.svc = svcDefaults().map(item=>{
+      const prev = d.svc.filter(o=>o && o.name===item.name)[0];
+      if(!prev) return item;
+      return Object.assign({}, item, {on:(prev.on===true||prev.on===false)?prev.on:null, rate:prev.rate||''});
+    });
+    return d;
+  }catch(e){ return null; }
+}
+function save(){
+  if(!CTX.pageId) return;
+  try{ S.savedAt=new Date().toISOString(); localStorage.setItem(draftKey(),JSON.stringify(S)); }catch(e){}
+  paintSaved();
+}
+function paintSaved(){
+  const st=$('status');
+  if(st) st.textContent=(REM.status||'Not started')+(S.savedAt?' · draft':'');
+  const sv=$('save');
+  if(sv) sv.textContent=S.savedAt?'draft saved in this browser':'';
+}
+function clearDraft(){ try{ localStorage.removeItem(draftKey()); }catch(e){} S.savedAt=null; }
+function clearThisLegDrafts(){
+  try{
+    const pre='leg:'+CTX.pageId+':v', kill=[];
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(k && k.indexOf(pre)===0) kill.push(k);
+    }
+    kill.forEach(k=>localStorage.removeItem(k));
+  }catch(e){}
+}
+
+const $=id=>document.getElementById(id);
+const $$=sel=>Array.prototype.slice.call(document.querySelectorAll(sel));
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmt=n=>(Math.round((+n||0)*100)/100).toLocaleString('en-US').replace(/,/g,' ');
+const dmy=iso=>{ if(!iso) return ''; const p=String(iso).slice(0,10).split('-'); return p.length<3?String(iso):(+p[2])+' '+MON[+p[1]-1]+' '+p[0]; };
+const todayISO=()=>{ const d=new Date(); const m=String(d.getMonth()+1).padStart(2,'0'); const day=String(d.getDate()).padStart(2,'0'); return d.getFullYear()+'-'+m+'-'+day; };
+const cityOf=s=>String(s||'').split(',')[0].trim();
+const validPast=()=>!!S.valid && String(S.valid).slice(0,10) < todayISO();
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const uniq=a=>a.filter((x,i)=>a.indexOf(x)===i);
+
+/* ── деньги и количество ── */
+function cnQty(){ return S.trucksCN.reduce((a,t)=>a+ +t.qty,0); }
+function deliveryTotal(){ return S.mode==='ltl' ? (+S.ltlRate||0) : S.trucksCN.reduce((a,t)=>a + (+t.qty)*(+t.cost||0), 0); }
+function deliveryText(){
+  if(S.mode==='ltl') return 'LTL · consolidated';
+  const parts=S.trucksCN.filter(t=>t.type&&+t.qty>0).map(t=>(+t.qty)+' × '+truckBrief(t,TYPES_DELIVERY));
+  return parts.length ? parts.join(' + ') : '';
+}
+function ruQty(){ return S.trucksFtl.reduce((a,t)=>a + (+t.qty||0), 0); }
+function freightTotal(){ return S.trucksFtl.reduce((a,t)=>a + (+t.qty)*(+t.cost||0), 0); }
+function ftlText(){
+  const parts=S.trucksFtl.filter(t=>t.type&&+t.qty>0).map(t=>(+t.qty)+' × '+truckBrief(t,TYPES_FTL));
+  return parts.length ? parts.join(' + ') : '';
+}
+function vehiclesText(){
+  const out=[];
+  const dTxt=deliveryText(), fTxt=ftlText();
+  if(dTxt) out.push('In China: '+dTxt);
+  if(fTxt) out.push('FTL: '+fTxt);
+  return out.join(' · ');
+}
+function vehicleTypesOf(list,T){
+  return list.filter(t=>t.type&&+t.qty>0).map(t=>(T[t.type]&&T[t.type].custom)?'Custom vehicle':truckName(t,T));
+}
+/* Ставка границы за одну РФ-машину: handling + одна декларация (Extra — только справка) */
+function borderRate(){ return (+S.bsHandling||0) + (+S.bsDecl1||0); }
+function borderTotal(){ return borderRate() * ruQty(); }
+/* Одна сумма Cost: доставка + граница + FTL (ADR-075 п.4) */
+function grandTotal(){ return deliveryTotal() + borderTotal() + freightTotal(); }
+function waitTotal(){ return (+S.waitRate||0) * (ruQty()||1); }
+function ttLow(){ return (S.cnMin!==''&&S.ruMin!=='') ? (+S.cnMin)+(+S.ruMin) : ''; }
+function ttHigh(){ return (S.cnMax!==''&&S.ruMax!=='') ? (+S.cnMax)+(+S.ruMax) : ''; }
+function ttText(){ return (ttLow()!==''&&ttHigh()!=='') ? ttLow()+'–'+ttHigh()+' days' : ''; }
+
+/* ─────────── карточка груза из заявки (ADR-076, только чтение) ─────────── */
+function normCargo(c){
+  if(!c || typeof c!=='object') return null;
+  const pick=(...keys)=>{
+    for(let i=0;i<keys.length;i++){
+      const v=c[keys[i]];
+      if(v!==undefined && v!==null && String(v).trim()!=='') return v;
+    }
+    return null;
+  };
+  const o={name:pick('name'), weight:pick('weight'), volume:pick('volume'), places:pick('places'),
+    pkg:pick('package'), hsCode:pick('hsCode','hs_code'), incoterms:pick('incoterms'), stackable:pick('stackable')};
+  return Object.keys(o).some(k=>o[k]!==null) ? o : null;
+}
+function cargoTxt(v){ return (v==null||v==='')?'—':esc(v); }
+function cargoNum(v,unit){
+  if(v==null||v==='') return '—';
+  const n=+v;
+  return isNaN(n)?esc(v):fmt(n)+(unit?' '+unit:'');
+}
+function stackableText(v){
+  if(v==null||v==='') return '—';
+  if(v===true) return 'Yes';
+  if(v===false) return 'No';
+  const s=String(v).trim();
+  if(/^(true|yes|y)$/i.test(s)) return 'Yes';
+  if(/^(false|no|n)$/i.test(s)) return 'No';
+  return esc(s);
+}
+function cargoPairs(){
+  const c=LEG.cargo; if(!c) return [];
+  return [
+    ['Cargo description', cargoTxt(c.name)],
+    ['Weight', cargoNum(c.weight,'kg')],
+    ['Volume', cargoNum(c.volume,'m³')],
+    ['Places', cargoNum(c.places)],
+    ['Package', cargoTxt(c.pkg)],
+    ['HS code', cargoTxt(c.hsCode)],
+    ['Incoterms', cargoTxt(c.incoterms)],
+    ['Stackable', stackableText(c.stackable)]
+  ];
+}
+function cargoCardHTML(){
+  const pairs=cargoPairs(); if(!pairs.length) return '';
+  return '<div class="cargo-box"><div class="ch"><span>Cargo from request'+
+    (LEG.requestNumber?' · '+esc(LEG.requestNumber):'')+'</span><span class="ro">read-only</span></div>'+
+    '<div class="cargo-grid">'+pairs.map(p=>'<div class="ci"><span class="ck">'+p[0]+'</span><span class="cv">'+p[1]+'</span></div>').join('')+'</div></div>';
+}
+
+function svcRow(){ return {
+  inc:S.svc.filter(s=>s.on===true).map(s=>s.name+svcDetail(s)),
+  exc:S.svc.filter(s=>s.on===false).map(s=>s.name+(!s.on && +s.rate>0
+      ? (s.rateType==='percent' ? ' · '+s.rate+'% of cargo value'
+                                : ' · '+fmt(s.rate)+' '+CUR+' per declaration')
+      : ''))
+}; }
+
+/* ─────────── header / stepper ─────────── */
+function renderHeader(){
+  const route = (S.origin&&S.unloading) ? S.origin+' → '+S.unloading
+              : S.origin ? S.origin+' → …'
+              : S.unloading ? '… → '+S.unloading
+              : 'route not set';
+  const meta=route+' · In China delivery + Border service + Road - FTL';
+  if($('meta').textContent!==meta) $('meta').textContent = meta;
+  const st=$('status'); st.className='status';
+  paintSaved();
+}
+function buildStepper(){
+  const box=$('stepper');
+  if(!box || box.children.length===STEPS.length) return;
+  box.innerHTML = STEPS.map((s,i)=>'<button class="st" data-step="'+i+'">'+
+    '<span class="dot"></span>'+s.label+'</button>').join('');
+  $$('#stepper .st').forEach(b=>b.onclick=()=>{
+    if(b.disabled) return;
+    const n=+b.dataset.step; if(n===S.step) return;
+    S.step=n; save(); render();
+  });
+}
+function paintStepper(){
+  const cur=S.step;
+  $$('#stepper .st').forEach((b,i)=>{
+    const cls='st'+(i===cur?' active':(i<cur?' done':''))+(i>cur?' locked':'');
+    if(b.className!==cls) b.className=cls;
+    b.disabled=i>cur;
+    const dot=b.querySelector('.dot');
+    const t=i<cur?'✓':String(i+1);
+    if(dot && dot.textContent!==t) dot.textContent=t;
+  });
+}
+
+/* ─────────── steps ─────────── */
+function stepRate(){
+  return '<h2>Route &amp; rates</h2>'+
+  '<p class="lead">In China delivery, border service and FTL in one card. Currency is CNY. One total cost — everything sits inside it.</p>'+
+  cargoCardHTML()+
+  '<div class="subsec"><div class="sub-h">In China delivery</div>'+
+    '<div class="grid2">'+
+      '<div class="f"><label class="req">From</label><input id="origin" placeholder="Pickup city"></div>'+
+      '<div class="f"><label class="req">To (border crossing)</label>'+
+        '<input id="dest" placeholder="Border crossing">'+
+        '<div class="chips" id="crossings"></div></div>'+
+      '<div class="f"><label class="req">Transit to border, days</label><div class="row">'+
+        '<input id="cnMin" type="number" min="0" class="narrow" placeholder="">'+
+        '<span style="flex:0 0 auto;color:#9b9a97;align-self:center">—</span>'+
+        '<input id="cnMax" type="number" min="0" class="narrow" placeholder=""></div></div>'+
+      '<div class="f"><label class="req">Agent</label><input id="agent" placeholder="Agent name"></div>'+
+      '<div class="f"><label class="req">Fapiao on transport</label><select id="fapiao">'+
+        '<option value="">—</option><option>0%</option><option>1%</option><option>9%</option></select></div>'+
+      '<div class="f"><label class="req">Transport</label>'+
+        '<div class="seg" id="modeSeg">'+
+          '<button data-m="ftl" class="'+(S.mode==='ftl'?'on':'')+'">FTL · trucks</button>'+
+          '<button data-m="ltl" class="'+(S.mode==='ltl'?'on':'')+'">LTL · consolidated</button>'+
+        '</div></div>'+
+      '<div class="f full" id="cnFtlBox">'+
+        '<div class="thead"><span>Delivery truck type</span><span>Qty</span><span>Rate per truck, CNY</span><span></span></div>'+
+        '<div id="cnTrucks"></div>'+
+        '<div class="row" style="align-items:center;margin-top:2px">'+
+          '<button class="add" id="addCnTruck" style="flex:0 0 auto">+ add truck</button>'+
+          '<div class="note cap" id="cnSum" style="margin:0"></div>'+
+        '</div>'+
+      '</div>'+
+      '<div class="f full hidden" id="cnLtlBox">'+
+        '<label class="req">Rate for the shipment, CNY</label>'+
+        '<input id="ltlRate" type="number" min="0" placeholder="" style="max-width:240px;text-align:right">'+
+        '<div class="note cap" id="ltlSum" style="margin-top:6px">—</div>'+
+      '</div>'+
+    '</div>'+
+  '</div>'+
+
+  '<div class="subsec"><div class="sub-h">Border service</div>'+
+    '<div class="grid2">'+
+      '<div class="f"><label class="req">Border agent</label><input id="borderAgent" placeholder="Border agent"></div>'+
+      '<div class="f"><label class="req">Reload type</label><select id="reload">'+
+        '<option value="">—</option><option>Manual reload</option><option>Forklift</option><option>Crane</option></select></div>'+
+      '<div class="f"><label class="req">Handling per truck, CNY</label><input id="bsHandling" type="number" min="0" placeholder=""></div>'+
+      '<div class="f"><label class="req">Export Declaration, CNY</label><input id="bsDecl1" type="number" min="0" placeholder=""></div>'+
+      '<div class="f"><label class="req">Extra export declaration, CNY <span class="opt">— for reference</span></label><input id="bsDeclX" type="number" min="0" placeholder="0 if none"></div>'+
+      '<div class="f"><label class="req">Fapiao on clearance</label><select id="fapiaoBS">'+
+        '<option value="">—</option><option>0%</option><option>1%</option><option>6%</option></select></div>'+
+      '<div class="f full"><label>Border service — automatic calculation</label>'+
+        '<div class="note" id="bsRate">—</div>'+
+        '<div class="note cap" id="bsSum" style="margin-top:6px">—</div></div>'+
+    '</div>'+
+  '</div>'+
+
+  '<div class="subsec"><div class="sub-h">FTL · international part</div>'+
+    '<div class="grid2">'+
+      '<div class="f"><label>From (border crossing)</label><input id="ftlFrom" disabled></div>'+
+      '<div class="f"><label class="req">To — unloading point</label>'+
+        '<input id="unloading" list="citiesList" placeholder="Delivery point" autocomplete="off">'+
+        '<datalist id="citiesList">'+CITIES_RU.map(c=>'<option value="'+c+'"></option>').join('')+'</datalist></div>'+
+      '<div class="f full"><label class="req">Customs Clearance</label>'+
+       '<input id="customsClearance" list="customsList" placeholder="e.g. Chelyabinsk" autocomplete="off">'+
+       '<datalist id="customsList">'+CUSTOMS_POINTS.map(p=>'<option value="'+p+'"></option>').join('')+'</datalist>'+
+       '<label class="inline"><input type="checkbox" id="customsSame"> Same as the delivery point</label></div>'+
+      '<div class="f"><label class="req">Transit from border, days</label><div class="row">'+
+        '<input id="ruMin" type="number" min="0" class="narrow" placeholder="">'+
+        '<span style="flex:0 0 auto;color:#9b9a97;align-self:center">—</span>'+
+        '<input id="ruMax" type="number" min="0" class="narrow" placeholder=""></div></div>'+
+      '<div class="f"><label class="req">Rate valid until</label><input id="valid" type="date" min="'+todayISO()+'"></div>'+
+      '<div class="f full"><label class="req">Trucks</label>'+
+        '<div class="thead"><span>Truck type</span><span>Qty</span><span>Rate per truck, CNY</span><span></span></div>'+
+        '<div id="ruTrucks"></div>'+
+        '<div class="row" style="align-items:center;margin-top:2px">'+
+          '<button class="add" id="addRuTruck" style="flex:0 0 auto">+ add truck</button>'+
+          '<div class="note cap" id="ruSum" style="margin:0"></div>'+
+        '</div>'+
+      '</div>'+
+    '</div>'+
+  '</div>'+
+
+  '<div class="subsec"><div class="sub-h">Total cost</div>'+
+    '<div class="total-box" id="totalBox">—</div>'+
+  '</div>'+
+
+  '<div class="grid2" style="margin-top:14px">'+
+    '<div class="f full"><label>Comment <span class="opt">— optional</span></label>'+
+      '<textarea id="comment" placeholder="anything the reviewer must know"></textarea></div>'+
+  '</div>';
+}
+
+function stepFree(){
+  return '<h2>Free time &amp; detention</h2>'+
+  '<p class="lead">Three separate free times, then one detention rate per truck per day. Never averaged.</p>'+
+  '<div class="flist">'+
+    '<div class="fline"><div class="f"><label class="req">Free time — in China, days</label>'+
+      '<div class="fhint">trucks stand at the border warehouse before release</div></div>'+
+      '<input id="freeChina" type="number" min="0"></div>'+
+    '<div class="fline"><div class="f"><label class="req">Free time — at customs abroad, days</label>'+
+      '<div class="fhint">clearance at the TSW, per truck</div></div>'+
+      '<input id="freeCustoms" type="number" min="0"></div>'+
+    '<div class="fline"><div class="f"><label class="req">Free time — at unloading, days</label>'+
+      '<div class="fhint">at the consignee, after arrival</div></div>'+
+      '<input id="freeUnloading" type="number" min="0"></div>'+
+    '<div class="fline"><div class="f"><label class="req">Detention charges, CNY per truck per day</label>'+
+      '<div class="fhint" id="waitSum">—</div></div>'+
+      '<input id="waitRate" type="number" min="0"></div>'+
+  '</div>';
+}
+
+function stepSvc(){
+  return '<h2>Services</h2>'+
+  '<p class="lead">What is included in the rate and what is not — every line needs an answer.</p>'+
+    '<div id="svc"></div>';
+}
+
+function stepReview(){
+  return '<h2>Review &amp; submit</h2><p class="lead">This is the whole leg: delivery, border, FTL and the total. Submitting writes these values to the leg.</p>'+
+    '<div id="submitMsg"></div>'+
+    '<div id="preview"></div>';
+}
+
+const BUILT={};
+function buildStep(id){
+  const sec=document.querySelector('#stage section[data-id="'+id+'"]');
+  if(!sec) return;
+  if(id==='rate'){
+    sec.innerHTML=stepRate(); bindFields(); renderCrossings();
+    renderTrucksBox('cnTrucks', S.trucksCN, TYPES_DELIVERY);
+    renderTrucksBox('ruTrucks', S.trucksFtl, TYPES_FTL);
+    paintMode(); updateCalc();
+  }
+  else if(id==='free'){ sec.innerHTML=stepFree(); bindFields(); renderWaitSum(); }
+  else if(id==='svc'){ sec.innerHTML=stepSvc(); renderServices(); }
+  else if(id==='review'){ sec.innerHTML=stepReview(); }
+  BUILT[id]=true;
+}
+function renderStage(){
+  const id=STEPS[S.step].id;
+  if(!BUILT[id]) buildStep(id);
+  $$('#stage section').forEach(s=>s.classList.toggle('hidden', s.dataset.id!==id));
+  if(id==='rate'){ applyCustomsSame(); paintMode(); updateCalc(); }
+  if(id==='free') renderWaitSum();
+  if(id==='review') renderPreview();
+}
+
+/* ─────────── widgets ─────────── */
+function bindFields(){
+  const pairs=[['origin','origin'],['dest','dest'],['cnMin','cnMin'],['cnMax','cnMax'],
+    ['agent','agent'],['fapiao','fapiao'],
+    ['borderAgent','borderAgent'],['bsHandling','bsHandling'],['bsDecl1','bsDecl1'],['bsDeclX','bsDeclX'],
+    ['fapiaoBS','fapiaoBS'],['reload','reload'],
+    ['unloading','unloading'],['customsClearance','customsClearance'],['ruMin','ruMin'],['ruMax','ruMax'],
+    ['valid','valid'],['comment','comment'],['ltlRate','ltlRate'],
+    ['freeChina','freeChina'],['freeCustoms','freeCustoms'],['freeUnloading','freeUnloading'],['waitRate','waitRate']];
+  pairs.forEach(([id,key])=>{
+    const el=$(id); if(!el) return;
+    el.value = S[key]==null?'':S[key];
+    el.oninput = el.onchange = () => { S[key]=el.value; if(key==='unloading') syncCustoms(); save(); afterEdit(); };
+  });
+  $$('#modeSeg button').forEach(b=>b.onclick=()=>{
+    S.mode=b.dataset.m; save(); paintMode(); updateCalc(); validate();
+  });
+  const same=$('customsSame');
+  if(same){
+    if(S.customsSame && !S.customsClearance) S.customsClearance=cityOf(S.unloading);
+    same.checked = !!S.customsSame;
+    same.onchange=()=>{
+      S.customsSame=same.checked;
+      if(S.customsSame) S.customsClearance=cityOf(S.unloading);
+      save(); applyCustomsSame(); validate();
+    };
+  }
+  applyCustomsSame();
+  const addCn=$('addCnTruck');
+  if(addCn) addCn.onclick=()=>{
+    S.trucksCN.push({type:'',qty:'',cost:''}); save();
+    const box=$('cnTrucks');
+    if(box) box.insertAdjacentHTML('beforeend', truckWrapHTML(S.trucksCN[S.trucksCN.length-1], S.trucksCN.length-1, TYPES_DELIVERY, true));
+    updateCalc(); validate();
+  };
+  const addRu=$('addRuTruck');
+  if(addRu) addRu.onclick=()=>{
+    S.trucksFtl.push({type:'',qty:'',cost:''}); save();
+    const box=$('ruTrucks');
+    if(box) box.insertAdjacentHTML('beforeend', truckWrapHTML(S.trucksFtl[S.trucksFtl.length-1], S.trucksFtl.length-1, TYPES_FTL, true));
+    updateCalc(); validate();
+  };
+}
+function applyCustomsSame(){
+  const cc=$('customsClearance'), same=$('customsSame');
+  if(!cc || !same) return;
+  if(S.customsSame){ cc.value = cityOf(S.unloading); cc.disabled = true; }
+  else { cc.disabled = false; }
+}
+function afterEdit(){ updateCalc(); renderWaitSum(); validate(); }
+function syncCustoms(){
+  if(!S.customsSame) return;
+  S.customsClearance = cityOf(S.unloading);
+  const cc=$('customsClearance'); if(cc) cc.value = S.customsClearance;
+}
+function paintMode(){
+  $$('#modeSeg button').forEach(b=>b.classList.toggle('on', b.dataset.m===S.mode));
+  const seg=$('modeSeg'); if(seg) seg.classList.toggle('missing', !S.mode);
+  const f=$('cnFtlBox'); if(f) f.classList.toggle('hidden', S.mode!=='ftl');
+  const l=$('cnLtlBox'); if(l) l.classList.toggle('hidden', S.mode!=='ltl');
+}
+function renderCrossings(){
+  const box=$('crossings'); if(!box) return;
+  box.innerHTML = BORDERS.map(c=>'<button type="button" class="chip" data-c="'+c+'">'+c+'</button>').join('');
+  box.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
+    S.dest=b.dataset.c; save();
+    const inp=$('dest'); if(inp) inp.value=S.dest;
+    syncCustoms(); updateCalc(); validate();
+  });
+}
+function truckOptionsHTML(t,T){
+  return '<option value="">— select —</option>'+
+    Object.keys(T).map(k=>'<option value="'+k+'"'+(k===t.type?' selected':'')+'>'+(k===t.type?truckOption(t,T):T[k].custom?'Custom vehicle':T[k].name+' — '+T[k].t+' t · '+T[k].l+' × '+T[k].w+' × '+T[k].h+' m'+(T[k].note?' ('+T[k].note+')':''))+'</option>').join('');
+}
+function customBlockHTML(i,c,isNew){
+  return '<div class="cblock'+(isNew?' new-row fresh':'')+'">'+
+    '<div class="crow">'+
+      '<div class="f" style="flex:2 1 220px"><label class="req">Vehicle name</label><input data-ci="'+i+'" data-k="name" value="'+esc(c.name||'')+'" placeholder="e.g. 12 m Flatbed Truck"></div>'+
+      '<div class="f" style="flex:0 0 110px"><label class="req">Payload, t</label><input data-ci="'+i+'" data-k="t" type="number" min="0" step="0.1" value="'+(c.t||'')+'" placeholder="t"></div>'+
+    '</div>'+
+    '<div class="crow">'+
+      '<div class="f" style="flex:0 0 110px"><label>Length, m</label><input data-ci="'+i+'" data-k="l" type="number" min="0" step="0.01" value="'+(c.l||'')+'" placeholder="m"></div>'+
+      '<div class="f" style="flex:0 0 110px"><label>Width, m</label><input data-ci="'+i+'" data-k="w" type="number" min="0" step="0.01" value="'+(c.w||'')+'" placeholder="m"></div>'+
+      '<div class="f" style="flex:0 0 110px"><label>Height, m</label><input data-ci="'+i+'" data-k="h" type="number" min="0" step="0.01" value="'+(c.h||'')+'" placeholder="m"></div>'+
+    '</div></div>';
+}
+function truckRowHTML(t,i,T){
+  const isCustom = !!(T[t.type]&&T[t.type].custom);
+  const c = t.custom||EMPTY_CUSTOM;
+  return '<div class="trow">'+
+    '<select data-i="'+i+'" class="tsel'+(t.type?'':' missing')+'">'+truckOptionsHTML(t,T)+'</select>'+
+    '<input type="number" min="1" value="'+(t.qty||'')+'" data-i="'+i+'" class="tqty" title="How many trucks">'+
+    '<input type="number" min="0" value="'+(t.cost||'')+'" data-i="'+i+'" class="tcost" placeholder="rate">'+
+    '<button class="del" data-i="'+i+'" title="Remove truck">×</button>'+
+  '</div>'+
+  (isCustom?customBlockHTML(i,c,false):'');
+}
+function truckWrapHTML(t,i,T,isNew){
+  return '<div class="truck'+(isNew?' new-row fresh':'')+'" data-row="'+i+'">'+truckRowHTML(t,i,T)+'</div>';
+}
+function reindexTrucksBox(box){
+  box.querySelectorAll('.truck').forEach((w,idx)=>{
+    w.dataset.row=idx;
+    w.querySelectorAll('[data-i]').forEach(el=>el.dataset.i=idx);
+    w.querySelectorAll('[data-ci]').forEach(el=>el.dataset.ci=idx);
+  });
+}
+function renderTrucksBox(boxId, list, T){
+  const box=$(boxId); if(!box) return;
+  box.innerHTML = list.map((t,i)=>truckWrapHTML(t,i,T,false)).join('');
+  bindTruckBox(boxId, list, T);
+}
+function bindTruckBox(boxId, list, T){
+  const box=$(boxId); if(!box || box.dataset.bound==='1') return;
+  box.dataset.bound='1';
+  box.addEventListener('change', e=>{
+    const sel=e.target.closest('.tsel'); if(!sel) return;
+    const i=+sel.dataset.i, v=sel.value;
+    list[i].type=v;
+    const isCustom=!!(T[v]&&T[v].custom);
+    if(isCustom){ if(!list[i].custom) list[i].custom={name:'',t:'',l:'',w:'',h:''}; }
+    else delete list[i].custom;
+    save();
+    const wrap=sel.closest('.truck');
+    const existing=wrap.querySelector('.cblock');
+    if(isCustom){ if(!existing) wrap.insertAdjacentHTML('beforeend', customBlockHTML(i, list[i].custom, true)); }
+    else if(existing) existing.remove();
+    updateCalc(); validate();
+  });
+  box.addEventListener('input', e=>{
+    const t=e.target;
+    if(t.classList.contains('tqty')){ list[+t.dataset.i].qty=t.value; save(); updateCalc(); validate(); return; }
+    if(t.classList.contains('tcost')){ list[+t.dataset.i].cost=t.value; save(); updateCalc(); validate(); return; }
+    if(t.dataset.ci!=null){
+      const i=+t.dataset.ci, k=t.dataset.k;
+      if(!list[i].custom) list[i].custom={name:'',t:'',l:'',w:'',h:''};
+      list[i].custom[k]=t.value; save(); updateCalc(); validate();
+    }
+  });
+  box.addEventListener('click', e=>{
+    const del=e.target.closest('.del'); if(!del) return;
+    const i=+del.dataset.i;
+    if(list.length===1){
+      list[0]={type:'',qty:'',cost:''}; save();
+      const w=box.querySelector('.truck[data-row="0"]');
+      if(w) w.innerHTML=truckRowHTML(list[0],0,T);
+      updateCalc(); validate(); return;
+    }
+    list.splice(i,1); save();
+    const w=box.querySelector('.truck[data-row="'+i+'"]');
+    if(w) w.remove();
+    reindexTrucksBox(box);
+    updateCalc(); validate();
+  });
+}
+
+function updateCalc(){
+  const dBox=$('cnSum');
+  if(dBox){
+    const mix=deliveryText(), total=deliveryTotal();
+    dBox.innerHTML = S.mode==='ftl' ? (mix ? (mix+' · total <b>'+fmt(total)+' '+CUR+'</b>') : 'Enter the rate per truck')
+                                    : (S.mode==='ltl' ? 'LTL · total <b>'+fmt(total)+' '+CUR+'</b>' : 'Choose FTL or LTL');
+  }
+  const lSum=$('ltlSum');
+  if(lSum) lSum.innerHTML = deliveryTotal()>0 ? ('Total for delivery: <b>'+fmt(deliveryTotal())+' '+CUR+'</b> · LTL') : 'Enter the rate';
+  const fBox=$('ruSum');
+  if(fBox){
+    const mix=ftlText(), total=freightTotal();
+    fBox.innerHTML = mix ? (mix+(total>0?' · total for freight <b>'+fmt(total)+' '+CUR+'</b>':'')) : 'Enter the rate per truck';
+  }
+  const fFrom=$('ftlFrom');
+  if(fFrom) fFrom.value = String(S.dest||'').trim() ? (S.dest+' (from the delivery step)') : 'set the border crossing in the delivery step';
+  const n=ruQty(), rate=borderRate();
+  const r=$('bsRate');
+  if(r) r.textContent='Rate per one RU truck (handling + Export Declaration): '+fmt(rate)+' '+CUR;
+  const s=$('bsSum');
+  if(s) s.innerHTML = n>0
+    ? 'Border service total: '+fmt(rate)+' '+CUR+' × '+n+' RU truck'+(n>1?'s':'')+' = <b>'+fmt(borderTotal())+' '+CUR+'</b>'
+    : 'RU trucks not set yet — enter them in the FTL trucks table, the total appears here by itself.';
+  const tb=$('totalBox');
+  if(tb){
+    const d=deliveryTotal(), b=borderTotal(), f=freightTotal(), t=grandTotal();
+    tb.innerHTML =
+      '<div class="tl"><span>In China delivery</span><span>'+fmt(d)+' '+CUR+'</span></div>'+
+      '<div class="tl ref"><span>Border service (rate '+fmt(rate)+' '+CUR+' × '+n+' truck'+(n===1?'':'s')+') — inside the total</span><span>'+fmt(b)+' '+CUR+'</span></div>'+
+      '<div class="tl"><span>FTL freight</span><span>'+fmt(f)+' '+CUR+'</span></div>'+
+      '<div class="tl sum"><span>Total cost (Cost)</span><span>'+fmt(t)+' '+CUR+'</span></div>';
+  }
+}
+function renderWaitSum(){
+  const box=$('waitSum'); if(!box) return;
+  box.textContent = (+S.waitRate>0 && ruQty()>0)
+    ? fmt(S.waitRate)+' '+CUR+' per truck per day × '+ruQty()+' = '+fmt(waitTotal())+' '+CUR+' per day'
+    : '—';
+}
+function hintForRate(s){
+  if(s.rateType!=='percent') return '';
+  if(!LEG.cargoValue) return '<span style="color:#b7791f;white-space:normal;display:inline-block;max-width:220px;text-align:right">No cargo value in the request — automatic calculation is not available</span>';
+  if(!(+s.rate>0)) return '';
+  return '= '+fmt(LEG.cargoValue*(+s.rate)/100)+' '+CUR;
+}
+function svcSublineHTML(s,i,isNew){
+  const cls='subrow'+(isNew?' new-row fresh':'');
+  let subline = '';
+  if(s.rateType && s.on===false){
+    const desc = 'Tariff in % of cargo value — client pays it separately';
+    const hint = hintForRate(s);
+    subline = '<div class="'+cls+'"><div class="subname"><div class="st">'+esc(s.rateLabel||'')+'</div>'+
+      '<div class="sd">'+desc+'</div></div>'+
+      '<input class="rateIn" data-r="'+i+'" type="number" min="0" step="0.01" '+
+        'value="'+(s.rate||'')+'" placeholder="'+esc(s.ratePlaceholder||'')+'">'+
+      '<div class="subhint">'+hint+'</div></div>';
+  }
+  return subline;
+}
+function svcItemHTML(s,i,isNew){
+  return '<div class="svc"><div class="nm">'+esc(s.name)+'</div>'+
+    '<div class="sw'+(s.on===null?' missing':'')+'">'+
+      '<button data-i="'+i+'" data-v="1" class="'+(s.on===true?'on in':'')+'">included</button>'+
+      '<button data-i="'+i+'" data-v="0" class="'+(s.on===false?'on ex':'')+'">not included</button>'+
+    '</div></div>'+svcSublineHTML(s,i,isNew);
+}
+function renderServices(){
+  const box=$('svc'); if(!box) return;
+  let html='', lastG='';
+  S.svc.forEach((s,i)=>{
+    if(s.group && s.group!==lastG){ html+='<div class="svc-group">'+esc(s.group)+'</div>'; lastG=s.group; }
+    html+='<div class="svc-item" data-si="'+i+'">'+svcItemHTML(s,i,false)+'</div>';
+  });
+  box.innerHTML = html;
+  if(box.dataset.bound==='1') return;
+  box.dataset.bound='1';
+  box.addEventListener('click', e=>{
+    const b=e.target.closest('.sw button'); if(!b) return;
+    const item=b.closest('.svc-item'); if(!item) return;
+    const i=+item.dataset.si;
+    S.svc[i].on = (b.dataset.v==='1');
+    if(S.svc[i].on===true) S.svc[i].rate='';
+    save();
+    item.innerHTML = svcItemHTML(S.svc[i], i, true);
+    validate();
+  });
+  box.addEventListener('input', e=>{
+    const t=e.target;
+    if(t.dataset.r!=null){
+      const i=+t.dataset.r; S.svc[i].rate=t.value; save();
+      const h=t.closest('.subrow').querySelector('.subhint');
+      if(h) h.textContent=hintForRate(S.svc[i]);
+      validate(); return;
+    }
+  });
+}
+function svcDetail(s){
+  if(!s.rateType) return '';
+  if(s.on===false && +s.rate>0){
+    if(s.rateType==='percent') return ' — not included, tariff '+s.rate+'%'+(LEG.cargoValue?' = '+fmt(LEG.cargoValue*(+s.rate)/100)+' '+CUR:' (no cargo value in the request — not calculated)');
+    return ' — not included, '+fmt(s.rate)+' '+CUR+' per declaration';
+  }
+  return '';
+}
+
+/* ─────────── review ─────────── */
+function pushCargoRows(out){
+  const pairs=cargoPairs(); if(!pairs.length) return;
+  out.push([null,'Cargo from request'+(LEG.requestNumber?' · '+esc(LEG.requestNumber):'')]);
+  const map=[['Cargo description',0],['Weight',1],['Volume',2],['Places',3],['Package',4],['HS code',5],['Incoterms',6],['Stackable',7]];
+  map.forEach(m=>out.push([m[0], pairs[m[1]][1]]));
+}
+function rows(){
+  const sv=svcRow();
+  const out=[];
+  pushCargoRows(out);
+
+  /* ── ИТОГ: то, что уйдёт в оффер ── */
+  out.push([null,'Offer']);
+  const via = S.dest ? (S.origin||'…')+' → '+(S.unloading||'…')+' · via '+S.dest : [S.origin,S.unloading].filter(Boolean).join(' → ');
+  if(via) out.push(['Route', esc(via)]);
+  if(ttText()) out.push(['Transit time', esc(ttText())]);
+  const rq=ruQty();
+  if(rq>0) out.push(['Option','In China delivery + Border service + FTL · '+rq+' truck'+(rq>1?'s':'')]);
+  if(S.valid) out.push(['Rate valid until', dmy(S.valid)]);
+  if(deliveryTotal()>0) out.push(['In China delivery', fmt(deliveryTotal())+' '+CUR]);
+  if(borderRate()>0 && rq>0) out.push(['Border service × '+rq+' RU truck'+(rq>1?'s':''), fmt(borderTotal())+' '+CUR]);
+  else if(borderRate()>0) out.push(['Border service per RU truck', fmt(borderRate())+' '+CUR+' — RU trucks not set']);
+  if(freightTotal()>0) out.push(['FTL freight', fmt(freightTotal())+' '+CUR]);
+  if(grandTotal()>0) out.push(['Total cost', fmt(grandTotal())+' '+CUR, true]);
+
+  /* ── In China Delivery ── */
+  out.push([null,'In China Delivery']);
+  if(S.origin||S.dest) out.push(['Route', esc([S.origin,S.dest].filter(Boolean).join(' → '))]);
+  if(S.mode==='ltl') out.push(['Transport','LTL · consolidated']);
+  else S.trucksCN.forEach(t=>{ if(+t.cost>0) out.push(['Truck rate', esc((+t.qty||1)+' × '+truckBrief(t,TYPES_DELIVERY)+' · '+fmt(t.cost)+' '+CUR+' per truck')]); });
+  if(deliveryTotal()>0) out.push(['Delivery total', fmt(deliveryTotal())+' '+CUR, true]);
+  if(S.cnMin||S.cnMax) out.push(['Transit to border', esc([S.cnMin,S.cnMax].filter(Boolean).join('–')+' days')]);
+  if(S.fapiao) out.push(['Fapiao transport', esc(S.fapiao)]);
+  if(S.agent) out.push(['Agent', esc(S.agent)]);
+
+  /* ── Border service ── */
+  out.push([null,'Border service']);
+  if(S.borderAgent) out.push(['Agent', esc(S.borderAgent)]);
+  if(+S.bsHandling>0) out.push(['Handling per truck', fmt(S.bsHandling)+' '+CUR]);
+  if(+S.bsDecl1>0) out.push(['Export Declaration', fmt(S.bsDecl1)+' '+CUR]);
+  if(+S.bsDeclX>0) out.push(['Extra export declaration (for reference)', fmt(S.bsDeclX)+' '+CUR+' — not included in the rate']);
+  if(borderRate()>0) out.push(['Rate per one RU truck', fmt(borderRate())+' '+CUR]);
+  if(borderRate()>0 && rq>0) out.push(['Border service total (inside Total cost)', fmt(borderRate())+' '+CUR+' × '+rq+' = '+fmt(borderTotal())+' '+CUR]);
+  if(S.reload) out.push(['Reload type', esc(S.reload)]);
+  if(S.fapiaoBS) out.push(['Fapiao clearance', esc(S.fapiaoBS)]);
+
+  /* ── FTL ── */
+  out.push([null,'FTL · international part']);
+  if(S.dest||S.unloading) out.push(['Route', esc([S.dest,S.unloading].filter(Boolean).join(' → '))]);
+  if(S.customsClearance) out.push(['Customs Clearance', esc(S.customsClearance)]);
+  const ft=S.trucksFtl.filter(t=>+t.cost>0);
+  if(ft.length) out.push(['Truck rate', ft.map(t=>esc((+t.qty||1)+' × '+truckBrief(t,TYPES_FTL)+' — '+fmt(t.cost)+' '+CUR)).join(' + ')]);
+  if(freightTotal()>0) out.push(['Freight total', fmt(freightTotal())+' '+CUR, true]);
+  if(S.ruMin||S.ruMax) out.push(['Transit from border', esc([S.ruMin,S.ruMax].filter(Boolean).join('–')+' days')]);
+
+  if(+S.freeChina>0 || +S.freeCustoms>0 || +S.freeUnloading>0 || +S.waitRate>0){
+    out.push([null,'Free time & detention']);
+    if(+S.freeChina>0) out.push(['Free time — in China', S.freeChina+' day'+(+S.freeChina>1?'s':'')]);
+    if(+S.freeCustoms>0) out.push(['Free time — at customs abroad', S.freeCustoms+' day'+(+S.freeCustoms>1?'s':'')]);
+    if(+S.freeUnloading>0) out.push(['Free time — at unloading', S.freeUnloading+' day'+(+S.freeUnloading>1?'s':'')]);
+    if(+S.waitRate>0) out.push(['Detention', fmt(S.waitRate)+' '+CUR+' per truck per day after free time'+(rq>0?' · '+fmt(+S.waitRate*rq)+' '+CUR+' per day for '+rq+' truck'+(rq>1?'s':''):'')]);
+  }
+  if(sv.inc.length || sv.exc.length) out.push(['__svc__', {inc:sv.inc, exc:sv.exc}]);
+  if(S.comment) out.push(['Comment', esc(S.comment)]);
+  return out;
+}
+function tableHTML(){
+  const cell=(bg,color,weight,size)=>'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;'+
+    'font-family:Arial,Helvetica,sans-serif;font-size:'+size+'px;'+
+    (weight?'font-weight:'+weight+';':'')+(bg?'background-color:'+bg+';':'')+(color?'color:'+color+';':'')+'"';
+  const TD=cell('','','','12.5'), TK=cell('#fafafa','#4b5563','','12.5'), TT=cell('#eef2f8','#1f3864','700','12.5');
+  const TS=cell('#1f3864','#ffffff','700','10.5');
+  const TS2=cell('#1f3864','#ffffff','','10.5');
+  const TT2=cell('#eef2f8','','','12.5');
+  const SVC="style=\"border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5\"";
+  const listHTML=(title,list,color)=>'<div style="font-family:Arial,Helvetica,sans-serif;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:'+color+';margin-bottom:5px">'+title+'</div>'+
+    (list.length?list.map(s=>'<div>•&nbsp;'+s+'</div>').join(''):'<div style="color:#9b9a97">—</div>');
+  const body=rows().map(r=>{
+    if(r[0]===null) return '<tr><td '+TS+'>'+r[1]+'</td><td '+TS2+'></td></tr>';
+    if(r[0]==='__svc__') return '<tr><td '+SVC+'>'+listHTML('Included', r[1].inc, '#22684a')+'</td>'+
+      '<td '+SVC+'>'+listHTML('Not included', r[1].exc, '#b7791f')+'</td></tr>';
+    const k=r[2]?TT:TK, v=r[2]?TT2:TD;
+    return '<tr><td '+k+'>'+(r[2]?'<b>'+r[0]+'</b>':r[0])+'</td><td '+v+'>'+(r[2]?'<b>'+r[1]+'</b>':r[1])+'</td></tr>';
+  }).join('');
+  return '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%">'+body+'</table>';
+}
+function textOut(){
+  const L=[];
+  rows().forEach(r=>{
+    if(r[0]===null){ L.push('',r[1].toUpperCase()); return; }
+    if(r[0]==='__svc__'){
+      if(r[1].inc.length) L.push('Included: '+r[1].inc.join('; '));
+      if(r[1].exc.length) L.push('Not included: '+r[1].exc.join('; '));
+      return;
+    }
+    L.push(r[0]+': '+String(r[1]).replace(/<br>/g,'; '));
+  });
+  return L.join('\n').trim();
+}
+function renderPreview(){
+  const body=rows().map(r=>{
+    if(r[0]===null) return '<tr class="sec"><td colspan="2">'+r[1]+'</td></tr>';
+    if(r[0]==='__svc__') return '<tr><td colspan="2" style="padding:8px">'+
+      '<div class="svc2">'+
+        '<div class="col"><div class="h in">Included</div><ul>'+
+          (r[1].inc.length?r[1].inc.map(s=>'<li>'+s+'</li>').join(''):'<li class="none">—</li>')+'</ul></div>'+
+        '<div class="col"><div class="h ex">Not included</div><ul>'+
+          (r[1].exc.length?r[1].exc.map(s=>'<li>'+s+'</li>').join(''):'<li class="none">—</li>')+'</ul></div>'+
+      '</div></td></tr>';
+    return '<tr'+(r[2]?' class="total"':'')+'><td class="k">'+r[0]+'</td><td>'+r[1]+'</td></tr>';
+  }).join('');
+  $('preview').innerHTML='<table class="doc">'+body+'</table>';
+  renderSubmitMsg();
+}
+let SUBMIT_ERR='';
+function renderSubmitMsg(){
+  const b=$('submitMsg'); if(!b) return;
+  b.innerHTML=SUBMIT_ERR||'';
+  const btn=$('reloadLeg'); if(btn) btn.onclick=()=>{ SUBMIT_ERR=''; boot(); };
+}
+
+/* ─────────── связь с сервером (контракт §2, §7) ─────────── */
+let SPIN_N=0;
+function spinShow(text){
+  SPIN_N++;
+  const t=$('spinTxt'); if(t) t.textContent=text||'Loading…';
+  const o=$('spinOv'); if(o) o.classList.remove('hidden');
+}
+function spinHide(){
+  SPIN_N=Math.max(0,SPIN_N-1);
+  if(!SPIN_N){ const o=$('spinOv'); if(o) o.classList.add('hidden'); }
+}
+function callGAS(body,ms){
+  spinShow(body && body.action==='submit' ? 'Sending…' : 'Loading…');
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),ms||30000);
+  return fetch(CTX.api,{
+      method:'POST',
+      headers:{'Content-Type':'text/plain; charset=utf-8'},
+      body:JSON.stringify(body),
+      signal:ctrl.signal
+    })
+    .then(res=>res.text().then(txt=>{
+      try{ return JSON.parse(txt); }
+      catch(e){ return {ok:false,code:'BAD_RESPONSE',message:'Ответ сервера не разобрать.'}; }
+    }))
+    .catch(e=>({
+      ok:false,
+      code:(e&&e.name==='AbortError')?'TIMEOUT':'NETWORK',
+      message:(e&&e.name==='AbortError')?'Сервер не ответил за 30 секунд.':'(ошибка связи)'
+    }))
+    .then(r=>{ clearTimeout(timer); spinHide(); return r; });
+}
+
+const BOOT_MSG={
+  LINK:        ['The link is incomplete','The address needs the leg id and its token. Open the leg from its card in Notion, not from a saved link.'],
+  NETWORK:     ['No connection to the server','The page could not reach the server. Nothing was sent and nothing is lost. Check the network and press Retry.'],
+  TIMEOUT:     ['Server is not answering','No answer in 30 seconds. Nothing was sent. Press Retry.'],
+  UNAUTHORIZED:['This link does not open this leg','The leg id and the token in the address do not match. Take a fresh link from the leg card.'],
+  NOT_FOUND:   ['Server cannot find this leg','The leg is not in the database, or the integration does not see it. Ask the reviewer to check the leg.'],
+  BAD_REQUEST: ['The link is incomplete','The server did not get the leg id. Open the leg from its card.'],
+  CONFIG_ERROR:['Server is not set up','The server has no Notion access yet. This is not your fault: nobody can read or write legs until it is fixed.'],
+  NOTION_ERROR:['Server could not write to Notion','Notion did not confirm the write. Your numbers stay in this browser as a draft: press Submit leg again in a minute.'],
+  INTERNAL:    ['Server error','The server hit an unexpected error. Press Retry; if it repeats, tell the admin.'],
+  BAD_RESPONSE:['Server answered strangely','The answer could not be read. Press Retry.']
+};
+
+function showBootLoading(){
+  $('meta').textContent='In China delivery + Border service + Road - FTL';
+  $('status').textContent='connecting'; $('status').className='status';
+  $('save').textContent='';
+  $('stepper').style.display='none';
+  $('bar').style.display='none';
+  $$('#stage section').forEach(s=>s.classList.toggle('hidden', s.dataset.id!=='boot'));
+  document.querySelector('#stage section[data-id="boot"]').innerHTML=
+    '<h2>Reading the leg…</h2><p class="lead">Asking the server what is already in this leg. One moment.</p>';
+}
+function showBootError(code,message){
+  const t=BOOT_MSG[code]||['Could not read the leg','The server answered with an error. Press Retry.'];
+  $('status').textContent=code; $('status').className='status';
+  $('save').textContent='';
+  $('stepper').style.display='none';
+  $('bar').style.display='none';
+  $$('#stage section').forEach(s=>s.classList.toggle('hidden', s.dataset.id!=='boot'));
+  const box=document.querySelector('#stage section[data-id="boot"]');
+  box.innerHTML='<h2>'+esc(t[0])+'</h2><p class="lead">'+esc(t[1])+'</p>'+
+    (message?'<div class="note">'+esc(message)+'</div>':'')+
+    '<div class="note" style="margin-top:8px">code: '+esc(code)+'</div>'+
+    '<div style="margin-top:14px"><button class="btn primary" id="bootRetry">Retry</button></div>';
+  $('bootRetry').onclick=()=>boot();
+}
+
+/* ─────────── отправленная нога: только показ ─────────── */
+function roRow(k,v,strong){
+  return '<tr'+(strong?' class="total"':'')+'><td class="k">'+k+'</td><td>'+
+    (v==null||v===''?'—':v)+'</td></tr>';
+}
+function roVal(v){ return (v==null||v==='')?'—':esc(v); }
+function roMoney(n){ const cur=(REM.payload&&REM.payload.currency)||CUR;
+  return (n==null||n==='')?'—':fmt(n)+' '+esc(cur); }
+function renderRecorded(sentNow){
+  const p=REM.payload||{};
+  const locked=REM.status==='Approved'||REM.status==='Locked';
+  $('meta').textContent=([p.origin,p.destination].filter(Boolean).join(' → ')||'route not set')+' · In China delivery + Border service + Road - FTL';
+  $('status').textContent=(REM.status||'Submitted')+(REM.version?' · v'+REM.version:'');
+  $('status').className='status'+(locked?'':' sub');
+  $('save').textContent=sentNow?'sent just now':(REM.submittedAt?'sent '+dmy(REM.submittedAt):'');
+  $('stepper').style.display='none';
+  $('bar').style.display='none';
+  $$('#stage section').forEach(s=>s.classList.toggle('hidden', s.dataset.id!=='rec'));
+
+  const inc=(p.includedServices||[]).filter(Boolean);
+  const exc=(p.excludedServices||[]).filter(Boolean);
+  const list=a=>a.length?a.map(esc).join('<br>'):'—';
+  const tt=(p.estimatedTtLow==null&&p.estimatedTtHigh==null)?'—':
+    ([p.estimatedTtLow,p.estimatedTtHigh].filter(x=>x!=null).join('–')+' days');
+  const q=p.qty||0;
+  const bRate=p.borderServicePerTruck, bTot=(bRate&&q)?bRate*q:null;
+
+  let html='<h2>'+esc(locked?'Leg accepted':'Leg submitted')+'</h2>'+
+    (sentNow?'<div class="note new-row" style="background:#e5f2ea;color:#22684a;margin-bottom:12px">✓ Sent. The server recorded version '+esc(String(REM.version))+' — Status: '+esc(REM.status||'Submitted')+'.</div>':'')+
+    '<p class="lead">These are the values written to the leg. Nothing can be changed on this screen.</p>'+
+    '<table class="doc">'+
+      '<tr class="sec"><td colspan="2">Route &amp; rates</td></tr>'+
+      roRow('From',roVal(p.origin))+roRow('To',roVal(p.destination))+
+      roRow('Customs Clearance',roVal(p.customsPoint))+roRow('Transit time',esc(tt))+
+      roRow('Trucks',roVal(p.vehicles))+roRow('Qty',roVal(p.qty))+
+      roRow('Rate valid until',p.rateValidUntil?dmy(p.rateValidUntil):'—')+
+      '<tr class="sec"><td colspan="2">Cost</td></tr>'+
+      roRow('Border service per truck',roMoney(bRate))+
+      roRow('Border service total (inside Cost)',roMoney(bTot))+
+      roRow('Total cost',roMoney(p.cost),true)+
+      '<tr class="sec"><td colspan="2">In China delivery</td></tr>'+
+      roRow('Agent',roVal(p.selectedAgent))+
+      roRow('Fapiao transport',roVal(p.fapiaoTransport))+
+      '<tr class="sec"><td colspan="2">Border service</td></tr>'+
+      roRow('Border agent',roVal(p.borderAgent))+
+      roRow('Handling per truck',roMoney(p.borderHandlingPerTruck))+
+      roRow('Export Declaration',roMoney(p.borderOneDeclaration))+
+      roRow('Extra export declaration',roMoney(p.borderExtraDeclaration))+
+      roRow('Reload type',roVal(p.reloadType))+
+      roRow('Fapiao clearance',roVal(p.fapiaoClearance))+
+      '<tr class="sec"><td colspan="2">Free time &amp; detention</td></tr>'+
+      roRow('Free time — in China',roVal(p.freeTimeChina))+
+      roRow('Free time — at customs abroad',roVal(p.freeTimeCustoms))+
+      roRow('Free time — at unloading',roVal(p.freeTimeUnloading))+
+      roRow('Detention charges',p.waitingRatePerDay==null?'—':fmt(p.waitingRatePerDay)+' '+esc(p.waitingCurrency||CUR)+' per truck per day')+
+      '<tr class="sec"><td colspan="2">Services</td></tr>'+
+      '<tr><td class="k">Included</td><td>'+list(inc)+'</td></tr>'+
+      '<tr><td class="k">Not included</td><td>'+list(exc)+'</td></tr>'+
+      (p.comment?('<tr class="sec"><td colspan="2">Notes</td></tr>'+roRow('Comment',esc(p.comment))):'')+
+      (function(){
+        const pairs=cargoPairs(); if(!pairs.length) return '';
+        return '<tr class="sec"><td colspan="2">Cargo from request'+(LEG.requestNumber?' · '+esc(LEG.requestNumber):'')+'</td></tr>'+
+          pairs.map(x=>'<tr><td class="k">'+x[0]+'</td><td>'+x[1]+'</td></tr>').join('');
+      })()+
+    '</table>'+
+    '<div class="note" style="margin-top:14px">'+esc(locked
+      ?'This leg is accepted: it can no longer be changed.'
+      :'This leg is sent. To change it, the leg has to be sent again as a new version — that is not available on this screen.')+'</div>';
+  document.querySelector('#stage section[data-id="rec"]').innerHTML=html;
+}
+
+/* ─────────── старт ─────────── */
+async function boot(){
+  if(!CTX.pageId||!CTX.token){ showBootError('LINK'); return; }
+  REM.offerUrl=''; renderOfferLink();
+  Object.keys(BUILT).forEach(k=>{ delete BUILT[k]; });
+  showBootLoading();
+  const r=await callGAS({action:'leg', pageId:CTX.pageId, token:CTX.token});
+  if(!r||r.ok!==true){ showBootError((r&&r.code)||'INTERNAL',(r&&r.message)||''); return; }
+  REM={
+    version:+r.version||0,
+    status:r.status||'',
+    submittedAt:r.submittedAt||null,
+    payload:r.payload||null,
+    offerUrl: typeof r.offerUrl==='string' ? r.offerUrl.trim() : ''
+  };
+  renderOfferLink();
+  const cv = (r.cargoValue!=null&&r.cargoValue!=='') ? +r.cargoValue
+           : (r.context&&r.context.cargoValue!=null&&r.context.cargoValue!=='') ? +r.context.cargoValue : null;
+  LEG.cargoValue = (cv!=null && cv>0) ? cv : null;
+  const ctx = r.context || {};
+  LEG.gateway = (ctx.origin!=null) ? String(ctx.origin).trim() : '';
+  LEG.unloadingPoint = (ctx.unloadingPoint!=null) ? String(ctx.unloadingPoint).trim() : '';
+  LEG.loadingPoint = (ctx.loadingPoint!=null) ? String(ctx.loadingPoint).trim() : '';
+  LEG.requestNumber = ctx.requestNumber!=null ? String(ctx.requestNumber).trim()
+                    : ctx.orderNumber!=null ? String(ctx.orderNumber).trim()
+                    : ctx.request!=null ? String(ctx.request).trim() : '';
+  /* Карточка груза (ADR-076, F0-14): приходит в context.cargo. Пока сервер поле не отдаёт —
+     LEG.cargo остаётся null, и карточки просто нет. */
+  LEG.cargo = normCargo(ctx.cargo || r.cargo);
+  if(CTX.fresh) clearThisLegDrafts();
+  if(REM.version>0){ renderRecorded(); return; }
+  const d=load();
+  if(d) S=d;
+  else {
+    /* Доставка начинается в точке загрузки заявки (F0-14); переход оффера — в To; выгрузка — в To FTL. */
+    if(LEG.loadingPoint) S.origin=LEG.loadingPoint;
+    if(LEG.gateway) S.dest=LEG.gateway;
+    if(LEG.unloadingPoint) S.unloading=LEG.unloadingPoint;
+  }
+  render();
+}
+
+/* ─────────── отправка (контракт §4, §5; ADR-016, ADR-046, ADR-075) ─────────── */
+function numOrNull(v){
+  if(v===''||v==null) return null;
+  const n=+v;
+  return isNaN(n)?null:n;
+}
+function txtOrNull(v){ const s=String(v==null?'':v).trim(); return s?s:null; }
+
+function guaranteeTariffPct(){
+  const row=S.svc.filter(s=>s.rateType==='percent')[0];
+  if(!row || row.on===true) return null;
+  const n=+row.rate;
+  return (row.rate!=='' && row.rate!=null && !isNaN(n) && n>0) ? n : null;
+}
+
+function buildPayload(){
+  const qty=ruQty();
+  return {
+    origin: txtOrNull(S.origin),
+    destination: txtOrNull(S.unloading),
+    customsPoint: txtOrNull(S.customsClearance),
+    estimatedTtLow: ttLow()!=='' ? numOrNull(ttLow()) : null,
+    estimatedTtHigh: ttHigh()!=='' ? numOrNull(ttHigh()) : null,
+    /* Одна сумма Cost: доставка + граница + FTL (ADR-075 п.4) */
+    cost: grandTotal()>0 ? grandTotal() : null,
+    currency: CUR,
+    rateValidUntil: txtOrNull(S.valid),
+    selectedAgent: txtOrNull(S.agent),
+    borderAgent: txtOrNull(S.borderAgent),
+    fapiaoTransport: txtOrNull(S.fapiao),
+    fapiaoClearance: txtOrNull(S.fapiaoBS),
+    vehicleTypes: uniq(vehicleTypesOf(S.trucksCN,TYPES_DELIVERY).concat(vehicleTypesOf(S.trucksFtl,TYPES_FTL))),
+    qty: qty>0 ? qty : null,
+    vehicles: txtOrNull(vehiclesText()),
+    includedServices: S.svc.filter(s=>s.on===true).map(s=>s.name),
+    excludedServices: S.svc.filter(s=>s.on===false).map(s=>s.name),
+    borderServicePerTruck: borderRate()>0 ? borderRate() : null,
+    borderHandlingPerTruck: numOrNull(S.bsHandling),
+    borderOneDeclaration: numOrNull(S.bsDecl1),
+    borderExtraDeclaration: numOrNull(S.bsDeclX),
+    reloadType: txtOrNull(S.reload),
+    freeTimeChina: numOrNull(S.freeChina),
+    freeTimeCustoms: numOrNull(S.freeCustoms),
+    freeTimeUnloading: numOrNull(S.freeUnloading),
+    waitingRatePerDay: numOrNull(S.waitRate),
+    waitingCurrency: CUR,
+    guaranteeTariff: guaranteeTariffPct(),
+    comment: txtOrNull(S.comment),
+    ask: null,
+    replyBy: null
+  };
+}
+
+function submitErrorHTML(r){
+  const code=(r&&r.code)||'INTERNAL';
+  let title='', detail='', list='', reload=false;
+  if(code==='VERSION_CONFLICT'){
+    const cur=(r&&r.currentVersion!=null)?+r.currentVersion:null;
+    title='This leg was already sent';
+    detail=(cur==null
+      ? 'The server has another version of this leg. Reload to see what is recorded, then try again.'
+      : 'The server already has version '+cur+' of this leg. Reload to see what is recorded. To change the leg it must be sent again as the next version.');
+    reload=true;
+  } else if(code==='INVALID_FIELDS'){
+    title='The server did not accept the leg';
+    detail='Nothing was written. Your numbers stay in this browser as a draft. Fix what is listed below and press Submit leg again.';
+    if(r&&r.fields&&r.fields.length){
+      list='<ul>'+r.fields.map(f=>'<li><b>'+esc(f.name)+'</b> — '+esc(f.problem||'')+'</li>').join('')+'</ul>';
+    }
+  } else if(code==='LOCKED'){
+    title='This leg is accepted and cannot be changed';
+    detail='Status: '+((r&&r.status)||'Approved')+'. Nothing was written.';
+  } else if(code==='NETWORK'){
+    title='No connection to the server';
+    detail='The leg was not sent. Your numbers stay in this browser as a draft. Check the network and press Submit leg again.';
+  } else if(code==='TIMEOUT'){
+    title='Server is not answering';
+    detail='No answer in 30 seconds. The leg may or may not have been recorded. Press Submit leg again: if the first try got through, the server will say the leg is already sent.';
+  } else {
+    const t=BOOT_MSG[code];
+    title=t?t[0]:'Could not send the leg';
+    detail=t?t[1]:'The server answered with an error. Your numbers stay in this browser as a draft.';
+  }
+  let html='<div class="send-err"><div class="t">'+esc(title)+'</div><div class="d">'+esc(detail)+'</div>';
+  if(r&&r.message && code!=='INVALID_FIELDS') html+='<div class="d" style="color:#787774">'+esc(r.message)+'</div>';
+  html+=list;
+  if(reload) html+='<div style="margin-top:8px"><button class="btn primary" id="reloadLeg">Reload</button></div>';
+  html+='</div>';
+  return html;
+}
+
+let SENDING=false;
+async function sendLeg(){
+  if(SENDING) return;
+  if(!validate()) return;
+  const payload=buildPayload();
+  const version=(+REM.version||0)+1;
+  save();
+  SUBMIT_ERR=''; renderSubmitMsg();
+  SENDING=true;
+  const btn=$('next'); btn.disabled=true; btn.textContent='Sending…';
+  const r=await callGAS({action:'submit', pageId:CTX.pageId, token:CTX.token, version:version, payload:payload});
+  SENDING=false;
+  if(r&&r.ok===true){
+    clearDraft();
+    REM={
+      version:(r.version!=null?+r.version:version),
+      status:r.status||'Submitted',
+      submittedAt:r.submittedAt||new Date().toISOString(),
+      payload:payload
+    };
+    renderRecorded(true);
+    return;
+  }
+  SUBMIT_ERR=submitErrorHTML(r);
+  validate();
+  renderSubmitMsg();
+}
+
+/* ─────────── copy ─────────── */
+function toast(t){
+  const el=$('toast'); if(!el) return;
+  el.textContent=t; el.classList.add('on');
+  clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('on'),2200);
+}
+function feedback(btn,ok){
+  if(!btn.dataset.orig) btn.dataset.orig=btn.textContent;
+  btn.textContent=ok?'Copied':'Select and copy';
+  btn.classList.toggle('ok',ok);
+  toast(ok?'Copied':'Could not copy — select the text and copy it');
+  clearTimeout(btn._t);
+  btn._t=setTimeout(()=>{ btn.textContent=btn.dataset.orig; btn.classList.remove('ok'); },1500);
+}
+function copyText(txt,btn){
+  const ta=document.createElement('textarea');
+  ta.value=txt; ta.style.position='fixed'; ta.style.left='-9999px';
+  document.body.appendChild(ta); ta.select();
+  let ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
+  document.body.removeChild(ta);
+  if(!ok&&navigator.clipboard){ try{ navigator.clipboard.writeText(txt); ok=true; }catch(e){} }
+  feedback(btn,ok);
+}
+function copyRich(html,plain,btn){
+  const holder=document.createElement('div');
+  holder.style.cssText='position:fixed;left:-9999px;top:0;width:640px';
+  holder.innerHTML=html; document.body.appendChild(holder);
+  let ok=false;
+  try{
+    const r=document.createRange(); r.selectNodeContents(holder);
+    const sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    ok=document.execCommand('copy'); sel.removeAllRanges();
+  }catch(e){}
+  document.body.removeChild(holder);
+  if(!ok&&navigator.clipboard&&window.ClipboardItem){
+    try{ navigator.clipboard.write([new ClipboardItem({
+      'text/html':new Blob([html],{type:'text/html'}),
+      'text/plain':new Blob([plain],{type:'text/plain'})})]); ok=true; }catch(e){}
+  }
+  feedback(btn,ok);
+}
+
+/* ─────────── validation ─────────── */
+function trucksMissing(list,T,who){
+  const m=[];
+  if(list.some(t=>!t.type)) m.push(who+' truck type');
+  if(list.some(t=>t.type && T[t.type] && T[t.type].custom && !String((t.custom||{}).name||'').trim())) m.push('custom vehicle name');
+  if(list.some(t=>t.type && T[t.type] && T[t.type].custom && !(+(t.custom||{}).t>0))) m.push('custom vehicle payload');
+  if(list.some(t=>!(+t.qty>0))) m.push(who+' truck qty');
+  return m;
+}
+function missingFor(id){
+  const m=[];
+  if(id==='rate'){
+    /* In China delivery */
+    if(!String(S.agent).trim()) m.push('agent');
+    if(!String(S.origin).trim()) m.push('from');
+    if(!String(S.dest).trim()) m.push('border crossing');
+    if(S.cnMin===''||S.cnMax==='') m.push('transit to border');
+    else if(+S.cnMin > +S.cnMax) m.push('transit to border: min days > max days');
+    if(!S.fapiao) m.push('fapiao');
+    if(!S.mode) m.push('FTL or LTL');
+    else if(S.mode==='ftl'){
+      trucksMissing(S.trucksCN,TYPES_DELIVERY,'delivery').forEach(x=>m.push(x));
+      if(!(deliveryTotal()>0)) m.push('delivery rate per truck');
+    } else if(!(deliveryTotal()>0)) m.push('rate for the shipment');
+    /* Border service */
+    if(!String(S.borderAgent).trim()) m.push('border agent');
+    if(S.bsHandling===''||isNaN(+S.bsHandling)||+S.bsHandling<0) m.push('handling per truck');
+    if(S.bsDecl1===''||isNaN(+S.bsDecl1)||+S.bsDecl1<0) m.push('export declaration');
+    if(S.bsDeclX===''||isNaN(+S.bsDeclX)||+S.bsDeclX<0) m.push('extra export declaration (0 if none)');
+    if(!(borderRate()>0)) m.push('border service rate: handling + export declaration must be more than 0');
+    if(!S.reload) m.push('reload type');
+    if(!S.fapiaoBS) m.push('fapiao on clearance');
+    /* FTL */
+    if(!String(S.unloading).trim()) m.push('unloading point');
+    if(!String(S.customsClearance).trim()) m.push('customs clearance point');
+    if(S.ruMin===''||S.ruMax==='') m.push('transit from border');
+    else if(+S.ruMin > +S.ruMax) m.push('transit from border: min days > max days');
+    if(!S.valid) m.push('rate valid until');
+    else if(validPast()) m.push('rate valid until: not earlier than today');
+    trucksMissing(S.trucksFtl,TYPES_FTL,'FTL').forEach(x=>m.push(x));
+    if(!(freightTotal()>0)) m.push('FTL rate per truck');
+  }
+  if(id==='free'){
+    if(S.freeChina==='') m.push('free time China');
+    if(S.freeCustoms==='') m.push('free time customs');
+    if(S.freeUnloading==='') m.push('free time unloading');
+    if(S.waitRate===''||!(+S.waitRate>=0)) m.push('detention rate');
+  }
+  if(id==='svc'){
+    if(S.svc.some(s=>s.on===null)) m.push('every service: included or not');
+  }
+  return m;
+}
+function missing(){
+  const id=STEPS[S.step].id;
+  if(id==='review'){
+    const bad=[];
+    ['rate','free','svc'].forEach(sid=>{ if(missingFor(sid).length) bad.push(sid); });
+    return bad;
+  }
+  return missingFor(id);
+}
+function markTrucksBox(boxId, list, T){
+  const box=$(boxId); if(!box) return;
+  box.querySelectorAll('.tsel').forEach((el,i)=>el.classList.toggle('missing', !list[i]||!list[i].type));
+  box.querySelectorAll('.tqty').forEach((el,i)=>el.classList.toggle('missing', !(+list[i].qty>0)));
+  box.querySelectorAll('.tcost').forEach((el,i)=>el.classList.toggle('missing', !(+list[i].cost>0)));
+  box.querySelectorAll('[data-ci]').forEach(el=>{
+    const i=+el.dataset.ci, k=el.dataset.k, c=(list[i]&&list[i].custom)||{};
+    if(k==='name') el.classList.toggle('missing', !String(c.name||'').trim());
+    if(k==='t') el.classList.toggle('missing', !(+(c.t)>0));
+  });
+}
+function markMissing(){
+  const id=STEPS[S.step].id;
+  const mark=(el,cond)=>{ if(el) el.classList.toggle('missing', !!cond); };
+  if(id==='rate'){
+    mark($('agent'), !String(S.agent).trim());
+    mark($('origin'), !String(S.origin).trim());
+    mark($('dest'), !String(S.dest).trim());
+    mark($('cnMin'), S.cnMin==='' || (+S.cnMax!=='' && +S.cnMin > +S.cnMax));
+    mark($('cnMax'), S.cnMax==='' || (+S.cnMin!=='' && +S.cnMin > +S.cnMax));
+    mark($('fapiao'), !S.fapiao);
+    const seg=$('modeSeg'); if(seg) seg.classList.toggle('missing', !S.mode);
+    if(S.mode==='ftl') markTrucksBox('cnTrucks', S.trucksCN, TYPES_DELIVERY);
+    if(S.mode==='ltl') mark($('ltlRate'), !(+S.ltlRate>0));
+    mark($('borderAgent'), !String(S.borderAgent).trim());
+    mark($('bsHandling'), S.bsHandling==='' || isNaN(+S.bsHandling) || +S.bsHandling<0);
+    mark($('bsDecl1'), S.bsDecl1==='' || isNaN(+S.bsDecl1) || +S.bsDecl1<0);
+    mark($('bsDeclX'), S.bsDeclX==='' || isNaN(+S.bsDeclX) || +S.bsDeclX<0);
+    mark($('reload'), !S.reload);
+    mark($('fapiaoBS'), !S.fapiaoBS);
+    mark($('unloading'), !String(S.unloading).trim());
+    mark($('customsClearance'), !String(S.customsClearance).trim());
+    mark($('ruMin'), S.ruMin==='' || (+S.ruMax!=='' && +S.ruMin > +S.ruMax));
+    mark($('ruMax'), S.ruMax==='' || (+S.ruMin!=='' && +S.ruMin > +S.ruMax));
+    mark($('valid'), !S.valid || validPast());
+    markTrucksBox('ruTrucks', S.trucksFtl, TYPES_FTL);
+  }
+  if(id==='free'){
+    mark($('freeChina'), S.freeChina==='');
+    mark($('freeCustoms'), S.freeCustoms==='');
+    mark($('freeUnloading'), S.freeUnloading==='');
+    mark($('waitRate'), S.waitRate==='');
+  }
+  if(id==='svc'){
+    const box=$('svc');
+    if(box){
+      box.querySelectorAll('.svc-item').forEach((it,i)=>{
+        const s=S.svc[i]; if(!s) return;
+        const sw=it.querySelector('.svc .sw');
+        if(sw) sw.classList.toggle('missing', s.on===null);
+      });
+    }
+  }
+}
+function errSet(anchor,key,msg){
+  if(!anchor) return;
+  const host = anchor.closest('.f') || anchor.parentElement;
+  if(!host) return;
+  let el=host.querySelector('.err[data-k="'+key+'"]');
+  if(!msg){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.className='err new-row'; el.dataset.k=key; host.appendChild(el); }
+  if(el.textContent!==msg) el.textContent=msg;
+}
+function renderErrors(){
+  const id=STEPS[S.step].id;
+  if(id==='rate'){
+    errSet($('agent'),'agent', String(S.agent).trim()?'':'Enter the agent');
+    errSet($('origin'),'origin', String(S.origin).trim()?'':'Enter the pickup point');
+    errSet($('dest'),'dest', String(S.dest).trim()?'':'Choose the border crossing');
+    let cnTt='';
+    if(S.cnMin===''||S.cnMax==='') cnTt='Enter transit days to the border';
+    else if(+S.cnMin > +S.cnMax) cnTt='Min days must not be more than max';
+    errSet($('cnMin'),'cntt', cnTt);
+    errSet($('fapiao'),'fapiao', S.fapiao?'':'Choose fapiao rate');
+    errSet($('modeSeg'),'mode', S.mode?'':'Choose FTL or LTL');
+    if(S.mode==='ftl'){
+      const bad = S.trucksCN.some(t=>!t.type) ? 'choose truck type'
+                : S.trucksCN.some(t=>t.type && TYPES_DELIVERY[t.type] && TYPES_DELIVERY[t.type].custom && !String((t.custom||{}).name||'').trim()) ? 'enter the vehicle name'
+                : S.trucksCN.some(t=>t.type && TYPES_DELIVERY[t.type] && TYPES_DELIVERY[t.type].custom && !(+(t.custom||{}).t>0)) ? 'enter the payload, t'
+                : S.trucksCN.some(t=>!(+t.qty>0)) ? 'enter qty'
+                : !(deliveryTotal()>0) ? 'enter the rate per truck' : '';
+      errSet($('cnTrucks'),'cntrucks', bad?'Trucks: '+bad:'');
+    } else if(S.mode==='ltl' && !(+S.ltlRate>0)) errSet($('ltlRate'),'ltl','Enter the rate for the shipment');
+    errSet($('borderAgent'),'ba', String(S.borderAgent).trim()?'':'Enter the border agent');
+    errSet($('bsHandling'),'bh', (S.bsHandling===''||isNaN(+S.bsHandling)||+S.bsHandling<0)?'Enter handling per truck (0 allowed)':'');
+    errSet($('bsDecl1'),'bd', (S.bsDecl1===''||isNaN(+S.bsDecl1)||+S.bsDecl1<0)?'Enter export declaration (0 allowed)':'');
+    errSet($('bsDeclX'),'bx', (S.bsDeclX===''||isNaN(+S.bsDeclX)||+S.bsDeclX<0)?'Enter extra declaration, 0 if none':'');
+    errSet($('bsHandling'),'br', borderRate()>0?'':'Handling + Export Declaration must be more than 0');
+    errSet($('reload'),'reload', S.reload?'':'Choose reload type');
+    errSet($('fapiaoBS'),'fap', S.fapiaoBS?'':'Choose fapiao on clearance');
+    errSet($('unloading'),'unloading', String(S.unloading).trim()?'':'Enter the unloading point');
+    errSet($('customsClearance'),'customs', String(S.customsClearance).trim()?'':'Enter the customs clearance point or tick "Same as the delivery point"');
+    let ruTt='';
+    if(S.ruMin===''||S.ruMax==='') ruTt='Enter transit days from the border';
+    else if(+S.ruMin > +S.ruMax) ruTt='Min days must not be more than max';
+    errSet($('ruMin'),'rutt', ruTt);
+    let vMsg='';
+    if(!S.valid) vMsg='Set the validity date';
+    else if(validPast()) vMsg='Validity cannot be earlier than today';
+    errSet($('valid'),'valid', vMsg);
+    const badF = S.trucksFtl.some(t=>!t.type) ? 'choose truck type'
+               : S.trucksFtl.some(t=>t.type && TYPES_FTL[t.type] && TYPES_FTL[t.type].custom && !String((t.custom||{}).name||'').trim()) ? 'enter the vehicle name'
+               : S.trucksFtl.some(t=>t.type && TYPES_FTL[t.type] && TYPES_FTL[t.type].custom && !(+(t.custom||{}).t>0)) ? 'enter the payload, t'
+               : S.trucksFtl.some(t=>!(+t.qty>0)) ? 'enter qty'
+               : !(freightTotal()>0) ? 'enter the rate per truck' : '';
+    errSet($('ruTrucks'),'rutrucks', badF?'Trucks: '+badF:'');
+  }
+  if(id==='free'){
+    errSet($('freeChina'),'fc', S.freeChina===''?'Enter free days':'');
+    errSet($('freeCustoms'),'fcu', S.freeCustoms===''?'Enter free days':'');
+    errSet($('freeUnloading'),'fu', S.freeUnloading===''?'Enter free days':'');
+    errSet($('waitRate'),'wr', S.waitRate===''?'Enter the detention rate':'');
+  }
+  if(id==='svc'){
+    errSet($('svc'),'svc1', S.svc.some(s=>s.on===null)?'Mark every service: included or not':'');
+  }
+  if(id==='review'){
+    const bad=missing();
+    if(bad.length) errSet($('preview'),'ready','Not ready yet. Finish these steps first: '+bad.map(b=>(STEPS.filter(s=>s.id===b)[0]||{}).label||b).join(', '));
+  }
+}
+function validate(){
+  const m=missing();
+  $('msg').className='msg'; $('msg').textContent='';
+  markMissing(); renderErrors();
+  const last = S.step===STEPS.length-1;
+  $('back').disabled = S.step===0;
+  $('next').disabled = m.length>0;
+  $('next').textContent = last ? 'Submit leg' : 'Next';
+  $('copyText').style.display = last ? '' : 'none';
+  const cc=document.getElementById('copyTableBtn');
+  if(cc) cc.style.display = last ? '' : 'none';
+  return m.length===0;
+}
+
+/* ─────────── render ─────────── */
+function render(){
+  if(!(S.step>=0) || S.step>STEPS.length-1) S.step=STEPS.length-1;
+  renderHeader();
+  $('stepper').style.display='';
+  buildStepper(); paintStepper();
+  renderStage(); validate();
+  $('bar').style.display='block';
+}
+
+$('back').onclick=()=>{ if(S.step>0){ S.step--; save(); render(); } };
+$('next').onclick=()=>{
+  if(!validate()) return;
+  if(S.step===STEPS.length-1){ sendLeg(); return; }
+  S.step++; save(); render();
+};
+
+const copyTableBtn=document.createElement('button');
+copyTableBtn.className='btn primary';
+copyTableBtn.id='copyTableBtn';
+copyTableBtn.textContent='Copy as table';
+copyTableBtn.style.display='none';
+$('next').insertAdjacentElement('beforebegin', copyTableBtn);
+copyTableBtn.onclick=()=>copyRich(tableHTML(),textOut(),copyTableBtn);
+$('copyText').onclick=()=>copyText(textOut(),$('copyText'));
+
+try{
+  boot().catch(err=>showBootError('INTERNAL', err&&err.message?err.message:String(err)));
+}catch(err){
+  document.body.insertAdjacentHTML('afterbegin',
+    '<div style="padding:12px;background:#fdf1f1;color:#8a3b3b;font:13px system-ui">Shell error: '+
+    (err&&err.message?err.message:err)+'</div>');
+}
+</script>
+</body>
+</html>
