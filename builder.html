@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Offer Builder</title>
 <!--
-  Конструктор заявки (ADR-054, ADR-055, F1-21, F1-24, F1-32). Один файл, без внешних зависимостей.
+  Конструктор заявки (ADR-054, ADR-055, F1-21, F1-24, F1-32, F1-34). Один файл, без внешних зависимостей.
   Живёт на том же хостинге: builder.html (копия — 50-publish/builder.html).
 
   Адрес:
@@ -20,8 +20,10 @@
        с числами, ниже один список. Карточка одна на все группы: цветная полоса слева
        (серая — Created, синяя — In work, зелёная — Approved, красная — Cancelled),
        заголовок, подстрочник, чипсы ног, статус, Open pulpit ↗.
-       Заголовок — бейдж режима + ключевая точка (FTL Alashankou), если request.state
-       отдаёт serviceType и variantKey (F0-21); полей нет — name как есть, без бейджа.
+       Заголовок — бейджи услуг + ключевая точка (например Border service · FTL · Alashankou),
+       если request.state отдаёт serviceType и variantKey (F0-21). ADR-085: serviceType — массив
+       строк (старый одиночный формат «строка» тоже читается); бейдж на каждое значение,
+       цвет — по значению. variantKey берётся как отдаёт сервер. Полей нет — name как есть.
     3. Режимы — строкой пилюль: FTL работает, остальные помечены «·» (наборов ног для них в контракте нет).
     4. В FTL — плитки наборов ног: название, описание словами, цепочка этапов
        (красный — CN-менеджер, синий — RU-менеджер), число ног.
@@ -152,6 +154,9 @@
   .m-rail{background:#f0e9f7;color:#6b4a8f}
   .m-air{background:#e4f2f3;color:#1f6f78}
   .m-sea{background:#e3eef6;color:#25658c}
+  .m-china{background:#e7f3ec;color:#2f7d55}
+  .m-border{background:#f7ecdc;color:#8a5a17}
+  .m-tir{background:#efe9e1;color:#7a5c3a}
   .m-other{background:#f1f1ef;color:#5f5e5b}
   .oempty{font-size:11.5px;color:#9b9a97;padding:7px 12px}
   .openlink{font-size:11.5px;font-weight:600;color:var(--accent);text-decoration:none;white-space:nowrap}
@@ -393,12 +398,17 @@ function offerGroup(o) {
   return 'work';
 }
 const GROUP_CHIP = { work:'work', created:'created', approved:'appr', cancelled:'canc' };
+/* Цвет бейджа — по значению serviceType (ADR-085: In China delivery, Border service, FTL, LTL,
+   TIR, Rail FCL/LCL, Sea FCL/LCL, Air; старые короткие имена RAIL/SEA тоже понимаем). */
 function modeBadgeClass(mode) {
-  const m = String(mode || '').toUpperCase();
+  const m = String(mode || '').trim().toUpperCase();
   if (m === 'FTL' || m === 'LTL') return 'm-ftl';
-  if (m === 'RAIL' || m === 'RAIL+SEA') return m === 'RAIL' ? 'm-rail' : 'm-sea';
+  if (m === 'TIR') return 'm-tir';
+  if (m === 'RAIL' || m === 'RAIL FCL' || m === 'RAIL LCL') return 'm-rail';
+  if (m === 'SEA' || m === 'RAIL+SEA' || m === 'SEA FCL' || m === 'SEA LCL') return 'm-sea';
   if (m === 'AIR') return 'm-air';
-  if (m === 'SEA') return 'm-sea';
+  if (m === 'BORDER SERVICE') return 'm-border';
+  if (m === 'IN CHINA DELIVERY') return 'm-china';
   return 'm-other';
 }
 function toast(t) {
@@ -538,7 +548,7 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Alashankou',
       status: 'Approved',
       border: 'Alashankou',
-      serviceType: 'FTL', variantKey: 'Alashankou',
+      serviceType: ['In China delivery', 'Border service', 'FTL'], variantKey: 'Alashankou',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-alashankou&token=offer_demo1',
       legs: [
         { legType: 'CN Leg', status: 'Approved', version: 1 },
@@ -550,7 +560,7 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Manzhouli',
       status: 'Draft',
       border: 'Manzhouli',
-      serviceType: 'FTL', variantKey: 'Manzhouli',
+      serviceType: ['Border service', 'FTL'], variantKey: 'Manzhouli',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-manzhouli&token=offer_demo2',
       legs: [
         { legType: 'CN Leg', status: 'In progress', version: 0 },
@@ -562,7 +572,7 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Horgos',
       status: 'Draft',
       border: 'Horgos',
-      serviceType: 'FTL', variantKey: 'Horgos',
+      serviceType: ['FTL'], variantKey: 'Horgos',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-horgos&token=offer_demo3',
       legs: [
         { legType: 'CN Leg', status: 'Not started', version: 0 },
@@ -574,7 +584,7 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Suifenhe',
       status: 'Rejected by Client',
       border: 'Suifenhe',
-      serviceType: 'FTL', variantKey: 'Suifenhe',
+      serviceType: ['Border service', 'FTL'], variantKey: 'Suifenhe',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-suifenhe&token=offer_demo4',
       legs: [
         { legType: 'CN Leg', status: 'Approved', version: 1 },
@@ -641,6 +651,14 @@ function mockReply(action, extra) {
         reply.push({ border: b, offerPageId: found.offerPageId, url: found.url, repeated: true, legs: found.legs });
         return;
       }
+      /* §9.16.2 / ADR-085: какие услуги у набора ног — такие и значения serviceType */
+      const variantServices = {
+        v1: ['In China delivery', 'Border service', 'FTL'],
+        v2: ['In China delivery', 'Border service', 'FTL'],
+        v3: ['Border service', 'FTL'],
+        v4: ['Border service', 'FTL'],
+        v5: ['FTL']
+      };
       /* имя дубля по ADR-082: <номер> · FTL via <переход> (N), N = сколько уже есть + 1 */
       const n = same.length + 1;
       const numSuffix = same.length ? ' (' + n + ')' : '';
@@ -650,7 +668,7 @@ function mockReply(action, extra) {
         name: 'ORD-2720 · FTL via ' + b + numSuffix,
         status: 'Draft',
         border: b,
-        serviceType: 'FTL', variantKey: b,
+        serviceType: (variantServices[variant] || ['FTL']).slice(), variantKey: b,
         url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-' + slug + '&token=offer_mock_' + slug,
         legs: mockLegsForVariant(variant)
       };
@@ -697,6 +715,18 @@ function normBorders(raw) {
   });
   return out;
 }
+/* ADR-085: serviceType — массив строк; старый одиночный формат (строка) тоже принимаем.
+   Пустое значение → []. Повторы без учёта регистра убираем. */
+function normServiceTypes(raw) {
+  const list = Array.isArray(raw) ? raw : (raw == null || raw === '' ? [] : [raw]);
+  const out = [];
+  list.forEach(v => {
+    const t = typeof v === 'string' ? v.trim()
+      : (v && typeof v === 'object' ? String(v.name || v.value || '').trim() : '');
+    if (t && !out.some(x => x.toLowerCase() === t.toLowerCase())) out.push(t);
+  });
+  return out;
+}
 function normOffers(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.map(o => ({
@@ -709,7 +739,7 @@ function normOffers(raw) {
       legType: l.legType || l.type || 'Leg',
       status: l.status || ''
     })) : [],
-    serviceType: o.serviceType || o.service_type || '',
+    serviceType: normServiceTypes(o.serviceType != null ? o.serviceType : o.service_type),
     variantKey: o.variantKey || o.variant_key || ''
   }));
 }
@@ -971,17 +1001,18 @@ function renderAll() {
 
 /* ── блок Offers (ADR-068): пилюли-фильтр + один список карточек ── */
 function offerTitleHTML(o) {
-  const mode = String(o.serviceType || '').trim();
+  /* ADR-085: бейдж на каждое значение serviceType; variantKey — как отдаёт GAS */
+  const modes = Array.isArray(o.serviceType) ? o.serviceType : normServiceTypes(o.serviceType);
   const key = String(o.variantKey || '').trim();
   const name = o.name || o.pageId || 'Offer';
-  if (mode && key) {
-    return '<div class="otll"><span class="obadge ' + modeBadgeClass(mode) + '">' + esc(mode) + '</span>' +
+  const badges = modes.map(m => '<span class="obadge ' + modeBadgeClass(m) + '">' + esc(m) + '</span>').join('');
+  if (modes.length && key) {
+    return '<div class="otll">' + badges +
       '<span class="otitle">' + esc(key) + '</span></div>' +
       '<div class="osub">' + esc(name) + '</div>';
   }
-  /* полей F0-21 ещё нет — name как есть; есть только режим — показываем бейдж */
-  return '<div class="otll">' +
-      (mode ? '<span class="obadge ' + modeBadgeClass(mode) + '">' + esc(mode) + '</span>' : '') +
+  /* полей F0-21 ещё нет — name как есть; есть только услуги — показываем бейджи */
+  return '<div class="otll">' + badges +
       '<span class="otitle">' + esc(name) + '</span></div>' +
     (key ? '<div class="osub">' + esc(key) + '</div>' : '');
 }
