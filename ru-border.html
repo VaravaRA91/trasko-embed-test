@@ -462,7 +462,8 @@ function vehicleTypes(){
 /* Ставка границы за одну РФ-машину: handling + одна декларация (Extra — только справка) */
 function borderRate(){ return (+S.bsHandling||0) + (+S.bsDecl1||0); }
 function borderTotal(){ return borderRate() * totalTrucks(); }
-/* Одна сумма Cost: граница внутри неё */
+/* Одна сумма Cost = RU freight + граница × машины (ADR-081).
+   RU freight уходит на сервер отдельным ключом ruFreightCost, китайской части у v4 нет (chinaDeliveryCost = null). */
 function grandTotal(){ return freightTotal() + borderTotal(); }
 function waitTotal(){ return (+S.waitRate||0) * (totalTrucks()||1); }
 
@@ -816,7 +817,7 @@ function updateCalc(){
   if(tb){
     const f=freightTotal(), b=borderTotal(), t=grandTotal();
     tb.innerHTML =
-      '<div class="tl"><span>FTL freight</span><span>'+fmt(f)+' '+CUR+'</span></div>'+
+      '<div class="tl"><span>RU freight</span><span>'+fmt(f)+' '+CUR+'</span></div>'+
       '<div class="tl ref"><span>Border service (rate '+fmt(rate)+' '+CUR+' × '+n+' truck'+(n===1?'':'s')+') — inside the total</span><span>'+fmt(b)+' '+CUR+'</span></div>'+
       '<div class="tl sum"><span>Total cost (Cost)</span><span>'+fmt(t)+' '+CUR+'</span></div>';
   }
@@ -911,6 +912,9 @@ function rows(){
   if(S.ttMin||S.ttMax) out.push(['Transit time', esc([S.ttMin,S.ttMax].filter(Boolean).join('–')+' days')]);
   if(totalTrucks()>0) out.push(['Option','Border service + FTL · '+totalTrucks()+' truck'+(totalTrucks()>1?'s':'')]);
   if(S.valid) out.push(['Rate valid until', dmy(S.valid)]);
+  if(borderRate()>0 && totalTrucks()>0) out.push(['Border service × '+totalTrucks()+' RU truck'+(totalTrucks()>1?'s':''), fmt(borderTotal())+' '+CUR]);
+  else if(borderRate()>0) out.push(['Border service per RU truck', fmt(borderRate())+' '+CUR+' — RU trucks not set']);
+  if(freightTotal()>0) out.push(['RU freight', fmt(freightTotal())+' '+CUR]);
   if(grandTotal()>0) out.push(['Total cost', fmt(grandTotal())+' '+CUR, true]);
 
   out.push([null,'Border service']);
@@ -1092,7 +1096,7 @@ function renderRecorded(sentNow){
     ([p.estimatedTtLow,p.estimatedTtHigh].filter(x=>x!=null).join('–')+' days');
   const q=p.qty||0;
   const bRate=p.borderServicePerTruck, bTot=(bRate&&q)?bRate*q:null;
-  const fTot=(bTot!=null && p.cost!=null)?p.cost-bTot:null;
+  const fTot=(p.ruFreightCost!=null)?p.ruFreightCost:((bTot!=null && p.cost!=null)?p.cost-bTot:null);
 
   let html='<h2>'+esc(locked?'Leg accepted':'Leg submitted')+'</h2>'+
     (sentNow?'<div class="note new-row" style="background:#e5f2ea;color:#22684a;margin-bottom:12px">✓ Sent. The server recorded version '+esc(String(REM.version))+' — Status: '+esc(REM.status||'Submitted')+'.</div>':'')+
@@ -1104,7 +1108,7 @@ function renderRecorded(sentNow){
       roRow('Trucks',roVal(p.vehicles))+roRow('Qty',roVal(p.qty))+
       roRow('Rate valid until',p.rateValidUntil?dmy(p.rateValidUntil):'—')+
       '<tr class="sec"><td colspan="2">Cost</td></tr>'+
-      roRow('FTL freight',roMoney(fTot))+
+      roRow('RU freight',roMoney(fTot))+
       roRow('Border service per truck',roMoney(bRate))+
       roRow('Border service total (inside Cost)',roMoney(bTot))+
       roRow('Total cost',roMoney(p.cost),true)+
@@ -1200,8 +1204,11 @@ function buildPayload(){
     customsPoint: txtOrNull(S.customsClearance),
     estimatedTtLow: numOrNull(S.ttMin),
     estimatedTtHigh: numOrNull(S.ttMax),
-    /* Одна сумма Cost: FTL freight + border (ADR-075 п.4) */
+    /* Одна сумма Cost = RU freight + граница × машины (ADR-081) */
     cost: grandTotal()>0 ? grandTotal() : null,
+    /* Разбивка той же суммы отдельными ключами (ADR-081, F3-14): китайской части у v4 нет */
+    chinaDeliveryCost: null,
+    ruFreightCost: freightTotal()>0 ? freightTotal() : null,
     currency: CUR,
     rateValidUntil: txtOrNull(S.valid),
     selectedAgent: null,
