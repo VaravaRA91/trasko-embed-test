@@ -30,12 +30,14 @@
        Повторный клик по плитке (вне настроек) — свернуть.
 
   Что умеет сервер сейчас (§9.16.3, ADR-070, F1-25): request.create принимает borders[],
-  responsible{cn,ru} и variant (v1…v5). Работают два набора:
+  responsible{cn,ru} и variant (v1…v5). Работают все пять наборов (ADR-075, F0-26, 22.12.2026):
     v1 — In China delivery + Border service (CN) + FTL (RU), две ноги (по умолчанию);
+    v2 — In China delivery + Border service + FTL (RU), одна нога RU-менеджера (ru-combo.html);
+    v3 — Border service (CN) + FTL (RU), две ноги (CN-оболочка cn-border.html);
+    v4 — Border service + FTL (RU), одна нога RU-менеджера (ru-border.html);
     v5 — FTL (RU), одна нога RU-менеджера, без Китая.
-  Наборы v2, v3, v4 отложены (OPEN-12: нужны новые оболочки и шаблоны ног). Сервер отвечает на них
-  BAD_REQUEST с supportedVariants: ["v1","v5"], ничего не пишет. В конструкторе они серые,
-  помечены «not in contract yet» и ничего не создают (правило ADR-036: не притворяться работающей кнопкой).
+  Все пять плиток кликабельны (F1-30). Неизвестный набор сервер всё так же отклоняет:
+  BAD_REQUEST с supportedVariants: ["v1","v2","v3","v4","v5"].
 
   Анимации — по стандарту ADR-066 (эталон — builder-concept-c-one-screen.html):
    0.1–0.26s, подъём карточек при наведении, :active scale(.98), появление строк/настроек/тостов,
@@ -401,25 +403,24 @@ const MODES = [
 ];
 
 /* Наборы ног FTL. owner: cn — считает CN-менеджер, ru — RU-менеджер.
-   supported: сервер (request.create, ADR-070) умеет создавать этот набор.
-   Работают v1 (две ноги, CN + RU) и v5 (одна нога RU-менеджера, без Китая).
-   v2, v3, v4 отложены до OPEN-12 — сервер на них отвечает BAD_REQUEST с supportedVariants. */
+   supported: сервер (request.create, ADR-070, ADR-075) умеет создавать этот набор.
+   Работают все пять наборов: v1…v5 (F0-26, версия 52, 22.12.2026). */
 const VARIANTS = [
   { id:'v1', supported:true, title:'In China delivery + Border service (CN) + FTL (RU)',
     note:'Two legs: CN manager counts delivery and border, RU manager counts FTL.',
     legs:[
       { owner:'cn', label:'CN Leg', stages:['In China delivery','Border service'] },
       { owner:'ru', label:'RU Leg', stages:['FTL'] } ] },
-  { id:'v2', supported:false, title:'In China delivery + Border service + FTL (RU)',
+  { id:'v2', supported:true, title:'In China delivery + Border service + FTL (RU)',
     note:'One leg: RU manager puts a CN manager all-in rate into one card.',
     legs:[
       { owner:'ru', label:'1 leg · RU manager', stages:['In China delivery','Border service','FTL'] } ] },
-  { id:'v3', supported:false, title:'Border service (CN) + FTL (RU)',
+  { id:'v3', supported:true, title:'Border service (CN) + FTL (RU)',
     note:'Two legs: CN manager counts border only, RU manager counts FTL.',
     legs:[
       { owner:'cn', label:'CN Leg', stages:['Border service'] },
       { owner:'ru', label:'RU Leg', stages:['FTL'] } ] },
-  { id:'v4', supported:false, title:'Border service + FTL (RU)',
+  { id:'v4', supported:true, title:'Border service + FTL (RU)',
     note:'One leg: RU manager puts border and FTL into one card.',
     legs:[
       { owner:'ru', label:'1 leg · RU manager', stages:['Border service','FTL'] } ] },
@@ -550,9 +551,12 @@ function mockOffers() {
   return MOCK.offers;
 }
 /* Наборы, которые мок-сервер умеет создавать (как живой GAS по ADR-070). */
-const MOCK_SUPPORTED_VARIANTS = ['v1', 'v5'];
+const MOCK_SUPPORTED_VARIANTS = ['v1', 'v2', 'v3', 'v4', 'v5'];
 function mockLegsForVariant(variantId) {
-  if (variantId === 'v5') return [{ legType: 'RU Leg', status: 'Not started', version: 0 }];
+  /* одна нога RU-менеджера: v2 (ru-combo), v4 (ru-border), v5 (FTL) */
+  if (variantId === 'v2' || variantId === 'v4' || variantId === 'v5') {
+    return [{ legType: 'RU Leg', status: 'Not started', version: 0 }];
+  }
   return [
     { legType: 'CN Leg', status: 'Not started', version: 0 },
     { legType: 'RU Leg', status: 'Not started', version: 0 }
@@ -993,7 +997,7 @@ function cfgMsgState() {
 function cfgHTML(v) {
   if (!v.supported) {
     return '<div class="tilecfg">' +
-      '<div class="msg">This leg set is not ready yet: it needs its own screens and leg templates (OPEN-12). Today the server makes two sets: v1 (CN + RU) and v5 (RU only). Nothing will be created.</div>' +
+      '<div class="msg">This leg set is not ready yet. Nothing will be created.</div>' +
     '</div>';
   }
   const bchips = ST.borders.map(b => {
@@ -1064,7 +1068,7 @@ function modeBodyHTML() {
       return '<div class="tile' + (sel ? ' sel' : '') + '" role="button" tabindex="0" data-tile="' + esc(v.id) + '">' +
         '<div class="th"><span class="tt">' + esc(v.title) + '</span>' +
           '<span class="tags"><span class="ntag ' + (two ? 'two' : 'one') + '">' + (two ? '2 legs' : '1 leg') + '</span>' +
-          (v.supported ? '' : '<span class="ntag soon">not in contract yet</span>') + '</span></div>' +
+          '</span></div>' +
         '<div class="tdesc">' + esc(v.note) + '</div>' +
         chainHTML(v) +
         (sel ? cfgHTML(v) : '') +
