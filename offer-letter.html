@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commercial Offer — letterhead</title>
+<!--
+  Лист КП на бланке Trasko (F5-3, ADR-073 + уточнение 22.12.2026, ADR-074).
+  Отдельная страница на том же сайте, что и пульт (offer.html). Данные — из offer.state (тот же
+  контракт, что у пульта, 20-specs/gas-contract.md §9.12). Ничего не пишет в Notion.
+
+  Два входа:
+    1) кнопка Word в блоке Copy the offer пульта — открывает эту страницу с &word=1,
+       страница сразу отдаёт файл Word (.doc) на бланке;
+    2) кнопка Letter в том же блоке (или прямой адрес) — страница листа с кнопкой Print / Save PDF.
+
+  Адрес:
+    <адрес листа>?pageId=<id оффера>&token=<токен оффера>[&api=<адрес /exec>][&word=1]
+  Проверка без сервера — флаг mock:
+    ?mock=approved     готовый оффер с двумя ногами и всеми полями
+    ?mock=empty        ног нет
+    ?mock=error        канал отвечает ошибкой
+    ?mock=1, submitted, partial — те же данные, статус не Approved
+
+  Что на листе и чего нет (ADR-073 п.3):
+    — есть: шапка и реквизиты Trasko (постоянные), номер оффера и заявки, дата, Valid until
+      (меньшая из rateValidUntil его ног), маршрут, груз (включая Stackable, ADR-074), дни транзита
+      по ногам, секции с позициями и суммами, итог, услуги Included / Not included, подвал;
+    — нет: агенты, fapiao/VAT, строка COST, себестоимость по строкам как «COST», прибыль.
+  В поле Total rate стоит наш итог; в файле Word он заметно помечен «Replace with the customer
+  price» — продажник заменяет сумму руками (OPEN-16 закрыт 22.12.2026).
+  Valid until считается здесь: offer.validUntil в контракте всегда null (F5-2 не ждём).
+  Слова и цифры — только из полей оффера и списков опций ног (ADR-072).
+-->
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#e9edf3;color:#1f2937;
+    font:13px/1.45 Arial,Helvetica,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  .topbar{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #d9d9d7;
+    padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .topbar .ttl{font-size:14px;font-weight:700;color:#1f3864;margin-right:auto}
+  .topbar .st{font-size:11.5px;color:#6b7280}
+  .btn{border:1px solid rgba(55,53,47,.16);background:#fff;color:#37352f;border-radius:5px;
+    padding:7px 13px;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer;text-decoration:none;
+    display:inline-block;line-height:1.2}
+  .btn:hover{background:#f7f7f5;border-color:#c7d2e4}
+  .btn.primary{background:#1f3864;border-color:#1f3864;color:#fff}
+  .btn.primary:hover{background:#182c50}
+  .wrap{padding:18px 12px 40px}
+  .sheet{width:210mm;max-width:100%;margin:0 auto;background:#fff;padding:12mm 13mm 10mm;
+    box-shadow:0 2px 14px rgba(31,56,100,.12)}
+  .msg{max-width:210mm;margin:0 auto 12px;padding:10px 14px;border-radius:6px;font-size:12.5px;
+    background:#fdf6ec;color:#8a5a17}
+  .msg.bad{background:#fdf1f1;color:#8a3b3b}
+  .msg.ok{background:#e5f2ea;color:#22684a}
+  .hidden{display:none !important}
+  @page{size:A4;margin:11mm 12mm}
+  @media print{
+    body{background:#fff}
+    .no-print{display:none !important}
+    .wrap{padding:0}
+    .sheet{width:auto;max-width:none;margin:0;padding:0;box-shadow:none}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar no-print">
+  <div class="ttl">Commercial Offer — letterhead</div>
+  <div class="st" id="status">Reading the offer…</div>
+  <button class="btn primary" id="printBtn" type="button">Print / Save PDF</button>
+  <button class="btn" id="wordBtn" type="button">Word (.doc)</button>
+  <a class="btn" id="panelLink" href="offer.html">← Panel</a>
+</div>
+
+<div class="wrap">
+  <div class="msg hidden no-print" id="note"></div>
+  <div id="sheet" class="sheet"></div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════════
+   0. Настройка канала
+   ══════════════════════════════════════════════════════════════════ */
+const GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3SKOxIIyuHw9BgxGWlFXlu4Dgp1fdAI7KSG5wyUsmdIeEF30SE5y9mK13GTrXGAWTcQ/exec';
+
+const Q = new URLSearchParams(location.search);
+const apiFromUrl = (Q.get('api') || '').trim();
+const CTX = {
+  pageId: (Q.get('pageId') || '').trim(),
+  token:  (Q.get('token') || '').trim(),
+  mock:   (Q.get('mock') || '').trim(),
+  word:   (Q.get('word') || '').trim() === '1',
+  api:    apiFromUrl || GAS_ENDPOINT
+};
+const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial'];
+const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
+
+/* Валюта одна — юань (ADR-046). */
+const CURRENCY = 'CNY';
+
+/* ══════════════════════════════════════════════════════════════════
+   1. Мелкие помощники
+   ══════════════════════════════════════════════════════════════════ */
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $ = id => document.getElementById(id);
+const isNum = v => v != null && v !== '' && isFinite(+v);
+const fmt = n => isNum(n) ? (Math.round(+n * 100) / 100).toLocaleString('en-US').replace(/,/g, ' ') : '';
+const cur = c => c ? ' ' + esc(c) : '';
+const money = (v, c) => isNum(v) ? fmt(v) + cur(c || CURRENCY) : '';
+const bnorm = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase();
+const clean = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+const dmy = iso => {
+  if (!iso) return '';
+  const p = String(iso).slice(0, 10).split('-');
+  return p.length < 3 ? String(iso) : (+p[2]) + ' ' + MON[+p[1] - 1] + ' ' + p[0];
+};
+
+/* ══════════════════════════════════════════════════════════════════
+   2. Состояние и канал
+   ══════════════════════════════════════════════════════════════════ */
+const ST = { loading: false, loaded: false, error: null, offer: null, legs: [], readAt: null };
+let wordDownloaded = false;
+
+async function apiCallRaw(action, extra) {
+  if (MOCK_MODE) return mockReply(action, extra);
+  const body = Object.assign({ action: action, token: CTX.token, offerPageId: CTX.pageId }, extra || {});
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  let res, txt;
+  try {
+    res = await fetch(CTX.api, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    });
+    txt = await res.text();
+  } catch (e) {
+    return {
+      ok: false, code: e && e.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK',
+      message: e && e.name === 'AbortError'
+        ? 'The server did not answer in 25 seconds.'
+        : 'The request did not reach the server.'
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+  try {
+    return JSON.parse(txt);
+  } catch (e) {
+    return { ok: false, code: 'BAD_ANSWER', message: 'The server answered with something that is not JSON (HTTP ' + res.status + ').' };
+  }
+}
+
+/* ── подставной ответ: тот же набор, что у пульта, — чтобы лист было видно без сервера ── */
+function mockCall(action, extra) {
+  return new Promise(resolve => setTimeout(() => resolve(mockReply(action, extra)), 200));
+}
+const MOCKS = { legs: null };
+function emptyFields() {
+  return { includedServices: [], excludedServices: [], vehicleTypes: [] };
+}
+function buildMockLegs() {
+  if (MOCK_MODE === 'empty') return [];
+  const cn = { legType: 'CN Leg', pageId: 'mock-cn', name: 'ORD-2626 · CN leg',
+    mode: ['In China delivery', 'Border service'], status: 'In progress', version: 0, submittedAt: null, url: null,
+    fields: Object.assign(emptyFields(), { origin: 'Shangrao', destination: 'Alashankou', cost: 12000, currency: 'CNY',
+      qty: 2, vehicleTypes: ['13.7 m'], vehicles: '2×13.7 m' }) };
+  const ru = { legType: 'RU Leg', pageId: 'mock-ru', name: 'ORD-2626 · RU leg',
+    mode: ['Road - FTL'], status: 'In progress', version: 0, submittedAt: null, url: null,
+    fields: Object.assign(emptyFields(), { origin: 'Alashankou', destination: 'Malmyzh', cost: 390000, currency: 'CNY',
+      qty: 3, vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m' }) };
+  if (['submitted', 'approved', 'partial'].indexOf(MOCK_MODE) >= 0) {
+    cn.status = MOCK_MODE === 'approved' ? 'Approved' : 'Submitted';
+    cn.fields = Object.assign(cn.fields, {
+      estimatedTtLow: 5, estimatedTtHigh: 7, rateValidUntil: '2026-12-30',
+      selectedAgent: 'Ningbo Trans', borderAgent: 'Sinotrans Border', fapiaoTransport: '9%', fapiaoClearance: '6%',
+      borderServicePerTruck: 42000, borderHandlingPerTruck: 38000,
+      borderOneDeclaration: 4000, borderExtraDeclaration: 0, reloadType: 'Forklift',
+      includedServices: ['Pickup at shipper’s warehouse and delivery to the border warehouse',
+        'Cargo insurance', 'Loading services at origin', 'Packing, marking & materials'],
+      excludedServices: [] });
+    const ruSubmitted = MOCK_MODE !== 'partial';
+    ru.status = MOCK_MODE === 'approved' ? 'Approved' : (ruSubmitted ? 'Submitted' : 'In progress');
+    if (ruSubmitted) ru.fields = Object.assign(ru.fields, {
+      customsPoint: 'Chelyabinsk', estimatedTtLow: 10, estimatedTtHigh: 14,
+      rateValidUntil: '2026-12-20', freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
+      waitingRatePerDay: 1500, waitingCurrency: 'CNY',
+      guaranteeStatus: 'Charged on top, 0.1% of cargo value', guaranteeTariff: 0.01,
+      includedServices: ['International transportation freight to TSW', 'Transit declaration',
+        'Navigation E-Seal', 'Import Customs Clearance fee', 'Local charges at TSW'],
+      excludedServices: ['Customs Transit Guarantee fee 0.1% of cargo value',
+        'Cargo insurance', 'Charges related to Customs inspection procedures'] });
+  }
+  return [cn, ru];
+}
+function mockLegs() {
+  if (!MOCKS.legs) MOCKS.legs = buildMockLegs();
+  return MOCKS.legs;
+}
+function mockReply(action, extra) {
+  if (MOCK_MODE === 'error') {
+    return { ok: false, code: 'UNAUTHORIZED', message: 'Неверный или отсутствующий токен оффера.' };
+  }
+  const legs = mockLegs();
+  return {
+    ok: true, action: 'offer.state', apiVersion: '0.2',
+    readAt: new Date().toISOString(),
+    offer: {
+      pageId: '432ef6fb424c8119b709f45d4e24a2e8',
+      name: 'ORD-2626 · FTL via Alashankou (TEST)',
+      orderNumber: 'ORD-2626',
+      orderPageId: 'mock-order',
+      status: MOCK_MODE === 'approved' ? 'Approved' : 'Waiting for Cost Legs',
+      version: 1,
+      border: MOCK_MODE === 'empty' ? null : 'Alashankou',
+      validUntil: null,
+      date: '2026-12-18',
+      number: 'OFFT-18',
+      cargo: { incoterms: 'DAP', name: 'Household appliances', hsCode: '8418 10 800',
+               places: 24, weightKg: 18500, volumeM3: 62.5, stackable: false }
+    },
+    legsCount: legs.length,
+    legs: legs
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   3. Данные оффера (те же правила, что у пульта)
+   ══════════════════════════════════════════════════════════════════ */
+const legByType = t => ST.legs.find(l => l.legType === t) || null;
+const cnLeg = () => legByType('CN Leg');
+const ruLeg = () => legByType('RU Leg');
+const extraLegs = () => ST.legs.filter(l => l.legType !== 'CN Leg' && l.legType !== 'RU Leg');
+const qtyOf = leg => (leg && leg.fields && isNum(leg.fields.qty) && +leg.fields.qty > 0) ? +leg.fields.qty : 0;
+const moneyOf = leg => (leg && leg.fields && isNum(leg.fields.cost)) ? +leg.fields.cost : null;
+const borderOf = leg => (leg && leg.fields && isNum(leg.fields.borderServicePerTruck)) ? +leg.fields.borderServicePerTruck : null;
+
+/* Сводка стоимости — то же правило, что в пульте (ADR-050):
+   доставка CN + border × машины RU + доставка RU = итог, всё в юанях. */
+function costLines() {
+  const out = [], cn = cnLeg(), ru = ruLeg();
+  const cnCost = moneyOf(cn), border = borderOf(cn);
+  if (cnCost != null) out.push({ label: 'CN leg · delivery', amount: cnCost });
+  if (cn && border != null && qtyOf(ru) > 0) {
+    out.push({ label: 'CN leg · border × ' + qtyOf(ru) + ' RU trucks', amount: border * qtyOf(ru) });
+  }
+  if (moneyOf(ru) != null) out.push({ label: 'RU leg · freight', amount: moneyOf(ru) });
+  extraLegs().forEach(l => {
+    if (moneyOf(l) != null) out.push({ label: (l.legType || 'Extra leg'), amount: moneyOf(l) });
+  });
+  return out;
+}
+function totalCost() {
+  return costLines().reduce((s, l) => s + (+l.amount || 0), 0);
+}
+/* Valid until — меньшая из дат rateValidUntil его ног (уточнение ADR-073, 22.12.2026). */
+function minValid() {
+  const d = ST.legs
+    .map(l => (l.fields && l.fields.rateValidUntil) || null)
+    .filter(Boolean)
+    .map(x => String(x).slice(0, 10))
+    .sort();
+  return d.length ? d[0] : '';
+}
+/* Общий транзит оффера (ADR-052): сумма low и сумма high по всем ногам. */
+function totalTransitTxt() {
+  let low = 0, high = 0, hasLow = false, hasHigh = false;
+  ST.legs.forEach(l => {
+    const f = l.fields || {};
+    if (isNum(f.estimatedTtLow)) { low += +f.estimatedTtLow; hasLow = true; }
+    if (isNum(f.estimatedTtHigh)) { high += +f.estimatedTtHigh; hasHigh = true; }
+  });
+  if (hasLow && hasHigh) return fmt(low) + '–' + fmt(high) + ' days';
+  if (hasLow) return 'from ' + fmt(low) + ' days';
+  if (hasHigh) return 'up to ' + fmt(high) + ' days';
+  return '';
+}
+function ttTxt(f) {
+  if (isNum(f.estimatedTtLow) && isNum(f.estimatedTtHigh)) return fmt(f.estimatedTtLow) + '–' + fmt(f.estimatedTtHigh) + ' days';
+  if (isNum(f.estimatedTtLow)) return 'from ' + fmt(f.estimatedTtLow) + ' days';
+  if (isNum(f.estimatedTtHigh)) return 'up to ' + fmt(f.estimatedTtHigh) + ' days';
+  return '';
+}
+function trucksTxt(f) {
+  const out = [];
+  if (f.vehicles) out.push(clean(f.vehicles));
+  else if (f.vehicleTypes && f.vehicleTypes.length) out.push(clean(f.vehicleTypes.join(' · ')));
+  if (isNum(f.qty)) out.push('Qty ' + fmt(f.qty));
+  return out.join(' · ');
+}
+function routeTxt(f) {
+  if (f.origin && f.destination) return clean(f.origin) + ' → ' + clean(f.destination);
+  return clean(f.origin) || clean(f.destination);
+}
+/* Название услуги гарантии — как в пульте (ADR-061). */
+function svcLabel(s, f) {
+  const t = f && f.guaranteeTariff;
+  if (/^customs transit guarantee fee/i.test(String(s || '').trim()) && isNum(t) && +t > 0) {
+    return 'Guarantee fee (' + fmt(t) + '%)';
+  }
+  return s;
+}
+/* Дата листа — offer.date (уточнение ADR-073). */
+function offerDateRaw() {
+  const o = ST.offer || {};
+  return String(o.date || o.confirmedAt || o.offerDate || '').trim();
+}
+function offerDateText() {
+  const d = offerDateRaw();
+  if (!d) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(d)) return dmy(d);
+  const p = new Date(d);
+  return isNaN(p) ? d : dmy(p.toISOString());
+}
+/* Номер оффера: Offer# из Notion (offer.number); пустое — первые 8 знаков pageId. */
+function offerNumberText() {
+  const o = ST.offer || {};
+  const n = String(o.number == null ? '' : o.number).trim().replace(/^#+\s*/, '');
+  if (n) return n;
+  const id = String(o.pageId || CTX.pageId || '').replace(/-/g, '');
+  return id ? id.slice(0, 8) : '';
+}
+/* Данные груза из заявки (offer.cargo): только непустые. */
+function cargoData() {
+  const o = ST.offer || {};
+  const c = o.cargo || o.cargoInfo || null;
+  if (!c || typeof c !== 'object') return {};
+  const first = keys => { for (let i = 0; i < keys.length; i++) { const v = c[keys[i]]; if (v != null && v !== '') return v; } return null; };
+  return {
+    incoterms: first(['incoterms', 'Incoterms', 'incoterm']),
+    name: first(['name', 'cargoName', 'title', 'description']),
+    hsCode: first(['hsCode', 'hs_code', 'hs', 'HS code']),
+    places: first(['places', 'packages', 'pallets', 'pieces']),
+    weight: first(['weightKg', 'grossWeight', 'weight', 'totalWeight']),
+    volume: first(['volumeM3', 'volume', 'totalVolume']),
+    stackable: first(['stackable', 'Stackable'])
+  };
+}
+/* Stackable: показываем словом, как в образце («No (Non-stackable)»). Значение — из заявки. */
+function stackableTxt(v) {
+  if (v === true) return 'Yes';
+  if (v === false) return 'No (Non-stackable)';
+  const s = clean(v);
+  if (/^(true|yes|y|да|stackable|1)$/i.test(s)) return 'Yes';
+  if (/^(false|no|n|нет|non-?stackable|0)$/i.test(s)) return 'No (Non-stackable)';
+  return s;
+}
+function optionTitle() {
+  if (!ST.legs.length) return '';
+  const parts = [];
+  ST.legs.forEach(leg => {
+    (leg.mode || []).forEach(m => {
+      let s = String(m || '').trim();
+      if (!s) return;
+      if (leg.legType === 'RU Leg' && /^road\s*-\s*ftl$/i.test(s)) s = 'FTL';
+      if (parts.indexOf(s) < 0) parts.push(s);
+    });
+  });
+  return parts.join(' + ');
+}
+/* Запасной маршрут одной строкой, если по ногам не собрать точки. */
+function clientRouteTxt() {
+  const cn = cnLeg(), ru = ruLeg();
+  const cf = (cn && cn.fields) || {};
+  const rf = (ru && ru.fields) || {};
+  const parts = [cf.origin, cf.destination || rf.origin || (ST.offer && ST.offer.border), rf.customsPoint, rf.destination];
+  const out = [];
+  parts.forEach(v => {
+    const s = clean(v);
+    if (!s) return;
+    if (out.length && out[out.length - 1].toLowerCase() === s.toLowerCase()) return;
+    out.push(s);
+  });
+  return out.join(' → ');
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   4. Лента маршрута и секции листа
+   ══════════════════════════════════════════════════════════════════ */
+/* Точки маршрута = начало первой ноги + конец каждой ноги; дни между точками = транзит ноги. */
+function routeFlow() {
+  const nodes = [], segs = [];
+  ST.legs.forEach(leg => {
+    const f = leg.fields || {};
+    const from = clean(f.origin), to = clean(f.destination);
+    if (!from && !to) return;
+    if (from) {
+      if (!nodes.length) nodes.push({ name: from, suffix: leg.legType === 'CN Leg' ? ', CN' : '' });
+      else if (bnorm(nodes[nodes.length - 1].name) !== bnorm(from)) nodes.push({ name: from, suffix: '' });
+    }
+    if (to) {
+      const shared = leg.legType === 'CN Leg' && !!ruLeg();
+      nodes.push({
+        name: to,
+        suffix: shared ? ' Border' : (leg.legType === 'RU Leg' ? ', RU' : '')
+      });
+      segs.push({ days: ttTxt(f) });
+    }
+  });
+  return { nodes: nodes, segs: segs };
+}
+
+function legSectionTitle(leg) {
+  const parts = (leg.mode && leg.mode.length ? leg.mode : []).map(m => {
+    const s = clean(m);
+    return /^road\s*-\s*ftl$/i.test(s) ? 'Road FTL' : s;
+  }).filter(Boolean);
+  return parts.join(' & ') || leg.legType || 'Leg';
+}
+
+function cnSection(ru) {
+  const cn = cnLeg(); if (!cn) return null;
+  const f = cn.fields || {};
+  const rows = [];
+  const cnCost = moneyOf(cn);
+  let sub = 0;
+  if (cnCost != null) {
+    sub += cnCost;
+    rows.push({
+      title: 'In China Delivery',
+      desc: [routeTxt(f), ttTxt(f) ? '(' + ttTxt(f) + ')' : '', trucksTxt(f)].filter(Boolean).join(' '),
+      amount: money(cnCost)
+    });
+  }
+  const border = borderOf(cn);
+  const borderAmount = border != null ? (qtyOf(ru) > 0 ? border * qtyOf(ru) : border) : null;
+  if (borderAmount != null) {
+    sub += borderAmount;
+    const bp = [];
+    bp.push(qtyOf(ru) > 0
+      ? 'Border service (' + money(border) + ' × ' + fmt(qtyOf(ru)) + ' trucks)'
+      : 'Border service ' + money(border));
+    if (isNum(f.borderHandlingPerTruck)) bp.push('handling ' + money(f.borderHandlingPerTruck));
+    if (isNum(f.borderOneDeclaration)) bp.push('export declaration ' + money(f.borderOneDeclaration));
+    if (isNum(f.borderExtraDeclaration) && +f.borderExtraDeclaration) bp.push('extra declaration ' + money(f.borderExtraDeclaration));
+    if (f.reloadType) bp.push('reload ' + clean(f.reloadType));
+    rows.push({
+      title: 'Border Service & Handling',
+      desc: bp.join(', '),
+      amount: money(borderAmount)
+    });
+  }
+  if (!rows.length) return null;
+  const title = (cnCost != null && borderAmount != null)
+    ? 'In China Delivery & Border Service'
+    : (cnCost != null ? 'In China Delivery' : 'Border Service');
+  return { title: title, rows: rows, subtotal: sub };
+}
+
+function ruSection() {
+  const ru = ruLeg(); if (!ru) return null;
+  const f = ru.fields || {};
+  const rows = [];
+  const cost = moneyOf(ru);
+  let sub = 0;
+  if (cost != null) {
+    sub += cost;
+    rows.push({
+      title: 'International Road Freight',
+      desc: [routeTxt(f), ttTxt(f) ? '(' + ttTxt(f) + ')' : '', trucksTxt(f)].filter(Boolean).join(' '),
+      amount: money(cost)
+    });
+  }
+  const ft = [];
+  if (isNum(f.freeTimeChina)) ft.push('China ' + fmt(f.freeTimeChina) + ' d');
+  if (isNum(f.freeTimeCustoms)) ft.push('Customs ' + fmt(f.freeTimeCustoms) + ' d');
+  if (isNum(f.freeTimeUnloading)) ft.push('Unloading ' + fmt(f.freeTimeUnloading) + ' d');
+  const det = isNum(f.waitingRatePerDay)
+    ? 'Detention: ' + money(f.waitingRatePerDay, f.waitingCurrency || f.currency || CURRENCY) + '/truck/day after free time'
+    : '';
+  if (ft.length || det) {
+    rows.push({
+      title: 'Free Time & Detention',
+      desc: (ft.length ? 'Free time: ' + ft.join(' / ') + '.' : '') + (det ? ' ' + det : ''),
+      amount: ''
+    });
+  }
+  /* Комбо-нога (v2/v4, ADR-075): граница справочной строкой — она уже внутри Cost ноги. */
+  if (borderOf(ru) != null && !cnLeg()) {
+    const bp = ['Border service ' + money(borderOf(ru))];
+    if (isNum(f.borderHandlingPerTruck)) bp.push('handling ' + money(f.borderHandlingPerTruck));
+    if (isNum(f.borderOneDeclaration)) bp.push('export declaration ' + money(f.borderOneDeclaration));
+    rows.push({ title: 'Border Service', desc: bp.join(', '), amount: 'Included' });
+  }
+  if (!rows.length) return null;
+  const place = (f.origin && f.destination) ? ' (' + clean(f.origin) + ' → ' + clean(f.destination) + ')' : '';
+  return { title: legSectionTitle(ru) + place, rows: rows, subtotal: sub };
+}
+
+function extraSection(leg) {
+  const f = leg.fields || {};
+  const cost = moneyOf(leg);
+  if (cost == null) return null;
+  return {
+    title: legSectionTitle(leg),
+    rows: [{ title: leg.legType || 'Extra leg', desc: routeTxt(f), amount: money(cost) }],
+    subtotal: cost
+  };
+}
+
+function letterData() {
+  const o = ST.offer || {};
+  const c = cargoData();
+  const flow = routeFlow();
+  const routeLine = flow.nodes.length
+    ? flow.nodes.map(n => n.name + n.suffix).join(' → ')
+    : clientRouteTxt();
+  const sections = [];
+  const cnS = cnSection(ruLeg());
+  if (cnS) sections.push(cnS);
+  const ruS = ruSection();
+  if (ruS) sections.push(ruS);
+  extraLegs().forEach(l => { const s = extraSection(l); if (s) sections.push(s); });
+
+  const inc = [], exc = [];
+  ST.legs.forEach(l => {
+    const f = l.fields || {};
+    (f.includedServices || []).forEach(s => { const v = svcLabel(s, f); if (inc.indexOf(v) < 0) inc.push(v); });
+    (f.excludedServices || []).forEach(s => { const v = svcLabel(s, f); if (exc.indexOf(v) < 0) exc.push(v); });
+  });
+
+  return {
+    offer: o,
+    number: offerNumberText(),
+    orderNumber: String(o.orderNumber || '').trim(),
+    offerName: String(o.name || '').trim(),
+    dateTxt: offerDateText(),
+    validTxt: minValid() ? dmy(minValid()) : '',
+    flow: flow,
+    routeLine: routeLine,
+    cargo: c,
+    totalTxt: totalCost() ? money(totalCost()) : '',
+    transitTxt: totalTransitTxt(),
+    sections: sections,
+    included: inc,
+    excluded: exc
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   5. Лист: разметка одна для страницы и для Word (таблицы, стили внутри)
+   ══════════════════════════════════════════════════════════════════ */
+const K = {
+  brand: '#1F3864',
+  ink: '#1F2937',
+  mut: '#6B7280',
+  line: '#E5E7EB',
+  card: '#F3F6FB',
+  cardLine: '#D9E1EC',
+  soft: '#EAF1FB'
+};
+const stTd = s => 'style="' + s + '"';
+
+function cardHTML(label, value, opts) {
+  opts = opts || {};
+  const note = opts.note
+    ? '<div style="margin-top:5px;background:#FFE9A8;border:1px solid #E0B54A;color:#8A5A17;font-size:9px;font-weight:700;padding:3px 6px;text-align:center">' + opts.note + '</div>'
+    : '';
+  return '<table width="100%" height="104" cellspacing="0" cellpadding="0" style="width:100%;height:104px;border-collapse:collapse;background:' +
+    (opts.bg || K.card) + ';border:1px solid ' + (opts.border || K.cardLine) + '">' +
+    '<tr><td style="padding:9px 11px;vertical-align:top">' +
+      '<div style="font-size:8.5px;font-weight:700;letter-spacing:.08em;color:' + K.mut + '">' + esc(label) + '</div>' +
+      '<div style="font-size:' + (opts.big ? '19px' : '11px') + ';font-weight:' + (opts.big ? '700' : '400') +
+        ';color:' + (opts.big ? K.brand : K.ink) + ';margin-top:3px;line-height:1.25">' + value + '</div>' +
+      note +
+    '</td></tr></table>';
+}
+
+function cargoCellHTML(label, value) {
+  const v = (value == null || value === '') ? '' : value;
+  return '<td width="33%" style="width:33%;padding:7px 10px;vertical-align:top;border:0">' +
+    (label
+      ? '<div style="font-size:8.5px;font-weight:700;letter-spacing:.07em;color:' + K.mut + '">' + esc(label) + '</div>' +
+        '<div style="font-size:10.5px;color:' + K.ink + ';margin-top:2px;min-height:14px">' + (v || '&nbsp;') + '</div>'
+      : '&nbsp;') +
+  '</td>';
+}
+
+function ribbonHTML(flow) {
+  if (!flow.nodes.length) return '';
+  const n = flow.nodes.length;
+  const nodeW = Math.round(100 / (n * 2 - 1));
+  const segW = Math.round(100 / (n * 2 - 1));
+  let cells = '';
+  flow.nodes.forEach((node, i) => {
+    cells += '<td width="' + nodeW + '%" style="width:' + nodeW + '%;text-align:center;vertical-align:top;padding:0 2px">' +
+      '<div style="font-size:12px;color:' + K.brand + ';line-height:1">&#9679;</div>' +
+      '<div style="font-size:10px;font-weight:700;color:' + K.ink + ';margin-top:4px">' + esc(node.name + node.suffix) + '</div>' +
+    '</td>';
+    if (i < n - 1) {
+      const days = (flow.segs[i] && flow.segs[i].days) || '';
+      cells += '<td width="' + segW + '%" style="width:' + segW + '%;vertical-align:top;padding:0 4px">' +
+        '<div style="font-size:9px;color:#4B5563;text-align:center;height:12px">' + esc(days) + '</div>' +
+        '<div style="border-top:2px solid #A8B9D4;margin-top:2px;height:1px">&nbsp;</div>' +
+      '</td>';
+    }
+  });
+  return '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:14px">' +
+    '<tr>' + cells + '</tr></table>';
+}
+
+function sectionHTML(num, sec) {
+  const numTxt = (num < 10 ? '0' : '') + num;
+  let rows = '';
+  sec.rows.forEach(r => {
+    rows +=
+      '<tr>' +
+        '<td style="width:22%;padding:7px 6px;border-bottom:1px solid ' + K.line + ';font-size:10px;font-weight:700;color:' + K.ink + ';vertical-align:top">' + esc(r.title) + '</td>' +
+        '<td style="width:57%;padding:7px 6px;border-bottom:1px solid ' + K.line + ';font-size:9.5px;color:#374151;vertical-align:top">' + esc(r.desc) + '</td>' +
+        '<td style="width:21%;padding:7px 6px;border-bottom:1px solid ' + K.line + ';font-size:10px;font-weight:700;color:' + K.ink + ';text-align:right;vertical-align:top;white-space:nowrap">' + esc(r.amount || '') + '</td>' +
+      '</tr>';
+  });
+  if (sec.subtotal != null) {
+    rows +=
+      '<tr>' +
+        '<td colspan="2" style="padding:7px 6px;border-bottom:1px solid ' + K.line + ';background:' + K.card + ';font-size:10px;font-weight:700;color:' + K.ink + '">Subtotal</td>' +
+        '<td style="padding:7px 6px;border-bottom:1px solid ' + K.line + ';background:' + K.card + ';font-size:10px;font-weight:700;color:' + K.ink + ';text-align:right;white-space:nowrap">' + esc(money(sec.subtotal)) + '</td>' +
+      '</tr>';
+  }
+  return '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:15px">' +
+      '<tr><td style="border-left:4px solid ' + K.brand + ';padding:1px 0 1px 8px;font-size:11.5px;font-weight:700;color:' + K.ink + ';letter-spacing:.02em">' +
+        numTxt + ' | ' + esc(sec.title.toUpperCase()) + '</td></tr>' +
+    '</table>' +
+    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:4px">' + rows + '</table>';
+}
+
+function servicesColumnHTML(title, items, mark) {
+  const body = items.length
+    ? items.map(s => esc(mark) + ' ' + esc(s)).join('<br>')
+    : '—';
+  return '<td width="50%" style="width:50%;vertical-align:top;padding:0 10px 0 0">' +
+    '<div style="font-size:9.5px;font-weight:700;letter-spacing:.06em;color:' + K.ink + '">' + esc(title) + '</div>' +
+    '<div style="font-size:9.5px;color:#374151;line-height:1.65;margin-top:5px">' + body + '</div>' +
+  '</td>';
+}
+
+/* mode: 'page' — лист на экране/печать; 'word' — файл Word (в Total rate добавляется заметная метка). */
+function letterBodyHTML(mode) {
+  const d = letterData();
+  const isWord = mode === 'word';
+
+  /* ── шапка: логотип, название компании, реквизиты ── */
+  const header =
+    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse">' +
+      '<tr>' +
+        '<td width="27%" style="width:27%;vertical-align:middle;padding:0">' +
+          '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>' +
+            '<td style="width:30px;vertical-align:middle"><div style="width:26px;height:26px;background:' + K.brand +
+              ';color:#FFFFFF;font-size:16px;font-weight:700;text-align:center;line-height:26px;border-radius:5px">T</div></td>' +
+            '<td style="vertical-align:middle;padding-left:6px">' +
+              '<div style="font-size:19px;font-weight:700;color:' + K.brand + ';letter-spacing:1.5px;line-height:1">TRASKO</div>' +
+              '<div style="font-size:10px;color:#4B5563;margin-top:2px">特拉斯蔻</div>' +
+            '</td>' +
+          '</tr></table>' +
+        '</td>' +
+        '<td width="35%" style="width:35%;vertical-align:middle;text-align:center;padding:0 4px">' +
+          '<div style="font-size:10px;font-weight:700;color:' + K.ink + ';line-height:1.35">TRASKO LOGISTICS (SHANGHAI) CO., LTD.</div>' +
+        '</td>' +
+        '<td width="38%" style="width:38%;vertical-align:middle;text-align:right;padding:0;font-size:8px;color:#4B5563;line-height:1.5">' +
+          'Room 1204-07, No. 99 West Road, Jing\'an District, Shanghai<br>' +
+          'office@trasko-china.com &nbsp;|&nbsp; www.trasko-china.com<br>' +
+          'Tel: +86 (021) 266 2035' +
+        '</td>' +
+      '</tr>' +
+    '</table>';
+
+  /* ── плашка COMMERCIAL OFFER + номер оффера и заявки ── */
+  const badge = [d.number, d.orderNumber].filter(Boolean).join('  ') || '—';
+  const metaLine = [];
+  if (d.routeLine) metaLine.push('<b>Route:</b> ' + esc(d.routeLine));
+  if (d.dateTxt) metaLine.push('<b>Date:</b> ' + esc(d.dateTxt));
+  if (d.validTxt) metaLine.push('<b>Valid until:</b> ' + esc(d.validTxt));
+  const titleBlock =
+    '<div style="border-top:1px solid #D9D9D7;margin-top:12px;padding-top:11px">' +
+      '<table cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>' +
+        '<td style="font-size:23px;font-weight:700;color:' + K.ink + ';letter-spacing:.4px;padding:0 12px 0 0;vertical-align:middle">COMMERCIAL OFFER</td>' +
+        '<td style="background:#1F4E79;color:#FFFFFF;font-size:10px;font-weight:700;padding:4px 10px;vertical-align:middle;letter-spacing:.03em">' + esc(badge) + '</td>' +
+      '</tr></table>' +
+      (metaLine.length
+        ? '<div style="font-size:10px;color:#374151;margin-top:7px">' + metaLine.join(' &nbsp;·&nbsp; ') + '</div>'
+        : '') +
+    '</div>';
+
+  /* ── карточки: груз, итог, транзит ── */
+  const c = d.cargo;
+  const cargoBlock =
+    '<table width="100%" height="104" cellspacing="0" cellpadding="0" style="width:100%;height:104px;border-collapse:collapse;background:' + K.card + ';border:1px solid ' + K.cardLine + '">' +
+      '<tr>' +
+        cargoCellHTML('CARGO', c.name ? esc(c.name) : '') +
+        cargoCellHTML('HS CODE', c.hsCode ? esc(c.hsCode) : '') +
+        cargoCellHTML('QUANTITY', c.places != null && c.places !== '' ? esc(isNum(c.places) ? fmt(c.places) : c.places) : '') +
+      '</tr>' +
+      '<tr>' +
+        cargoCellHTML('VOLUME', c.volume != null && c.volume !== '' ? esc(isNum(c.volume) ? fmt(c.volume) + ' m³' : c.volume) : '') +
+        cargoCellHTML('WEIGHT', c.weight != null && c.weight !== '' ? esc(isNum(c.weight) ? fmt(c.weight) + ' kg' : c.weight) : '') +
+        cargoCellHTML(c.stackable != null && c.stackable !== '' ? 'STACKABLE' : '', c.stackable != null && c.stackable !== '' ? esc(stackableTxt(c.stackable)) : '') +
+      '</tr>' +
+    '</table>';
+
+  const rateNote = isWord ? 'Replace with the customer price' : '';
+  const rateCard = cardHTML('TOTAL RATE', esc(d.totalTxt || '—'), {
+    big: true, bg: K.soft, border: '#C9D6EA', note: rateNote
+  });
+  const transitCard = cardHTML('TOTAL TRANSIT TIME', esc(d.transitTxt || '—'), {
+    big: true, bg: K.soft, border: '#C9D6EA'
+  });
+
+  const cards =
+    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:12px"><tr>' +
+      '<td width="54%" style="width:54%;vertical-align:top;padding:0 6px 0 0">' + cargoBlock + '</td>' +
+      '<td width="23%" style="width:23%;vertical-align:top;padding:0 6px">' + rateCard + '</td>' +
+      '<td width="23%" style="width:23%;vertical-align:top;padding:0 0 0 6px">' + transitCard + '</td>' +
+    '</tr></table>';
+
+  /* ── лента маршрута ── */
+  const ribbon = ribbonHTML(d.flow);
+
+  /* ── секции с позициями и суммами ── */
+  let sections = '';
+  d.sections.forEach((s, i) => { sections += sectionHTML(i + 1, s); });
+
+  /* ── итог ── */
+  const totalBlock = d.totalTxt
+    ? '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:10px"><tr>' +
+        '<td style="background:' + K.soft + ';border:1px solid #C9D6EA;padding:8px 10px;font-size:11px;font-weight:700;color:' + K.brand + '">TOTAL</td>' +
+        '<td style="width:22%;background:' + K.soft + ';border:1px solid #C9D6EA;padding:8px 10px;font-size:12px;font-weight:700;color:' + K.brand + ';text-align:right;white-space:nowrap">' + esc(d.totalTxt) + '</td>' +
+      '</tr></table>'
+    : '';
+
+  /* ── услуги: две колонки ── */
+  const services =
+    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:16px"><tr>' +
+      servicesColumnHTML('INCLUDED IN THE RATE', d.included, '•') +
+      servicesColumnHTML('NOT INCLUDED / EXCLUDED', d.excluded, '–') +
+    '</tr></table>';
+
+  /* ── полоса бланка (постоянная, как в образце) ── */
+  const band =
+    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:16px"><tr>' +
+      '<td style="border-top:1px solid ' + K.line + ';border-bottom:1px solid ' + K.line + ';padding:6px 4px;text-align:center;font-size:8px;color:#374151">' +
+        '&#9733; 480+ Trucks in Fleet &nbsp;|&nbsp; &#9733; ISO 9001 Quality Certified &nbsp;|&nbsp; &#9733; 28 Branches Worldwide &nbsp;|&nbsp; &#9733; 25+ Years of Logistics Excellence' +
+      '</td>' +
+    '</tr></table>';
+
+  /* ── подвал ── */
+  const pageCell = isWord
+    ? 'Page <span style=\'mso-field-code:"PAGE"\'>1</span> of <span style=\'mso-field-code:"NUMPAGES"\'>1</span>'
+    : '';
+  const footer =
+    '<table width="100%" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin-top:8px"><tr>' +
+      '<td style="font-size:8px;color:' + K.mut + '">TRASKO Logistics (Shanghai) Co., Ltd.</td>' +
+      '<td style="font-size:8px;color:' + K.mut + ';text-align:right">www.trasko-china.com' +
+        (pageCell ? ' &nbsp;·&nbsp; ' + pageCell : '') + '</td>' +
+    '</tr></table>';
+
+  return '<div style="font-family:Arial,Helvetica,sans-serif;color:' + K.ink + ';background:#FFFFFF">' +
+    header + titleBlock + cards + ribbon + sections + totalBlock + services + band + footer +
+  '</div>';
+}
+
+/* Файл Word: тот же лист в обёртке, которую понимает Word (HTML с расширением .doc). */
+function wordHTML() {
+  const d = letterData();
+  const title = ['Commercial Offer', d.number, d.orderNumber].filter(Boolean).join(' ');
+  return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+    '<head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
+    '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->' +
+    '<style>' +
+      '@page{size:A4;margin:11mm 12mm 12mm 12mm}' +
+      'body{font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#1F2937;margin:0}' +
+      'table{border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt}' +
+      'p{margin:0}' +
+    '</style></head><body>' + letterBodyHTML('word') + '</body></html>';
+}
+function wordFileName() {
+  const d = letterData();
+  const raw = ['Commercial Offer', d.number, d.orderNumber].filter(Boolean).join(' ');
+  const safe = raw.replace(/[\\\/:*?"<>|#]+/g, ' ').replace(/\s+/g, '_').replace(/^_+|_+$/g, '');
+  return (safe || 'Commercial_Offer') + '.doc';
+}
+function downloadWord() {
+  const html = wordHTML();
+  const blob = new Blob(['\ufeff' + html], { type: 'application/msword' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = wordFileName();
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { try { URL.revokeObjectURL(url); a.remove(); } catch (e) {} }, 2000);
+  return a.download;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   6. Экран страницы
+   ══════════════════════════════════════════════════════════════════ */
+function setStatus(txt) { const el = $('status'); if (el) el.textContent = txt || ''; }
+function showNote(txt, cls) {
+  const el = $('note'); if (!el) return;
+  if (!txt) { el.classList.add('hidden'); return; }
+  el.textContent = txt;
+  el.className = 'msg no-print ' + (cls || '');
+}
+function fatalIssues() {
+  if (MOCK_MODE) return [];
+  const out = [];
+  if (!CTX.pageId) out.push('pageId');
+  if (!CTX.token) out.push('token');
+  return out;
+}
+function errorHTML(err) {
+  return '<div style="padding:26px 22px;border:1px solid #e8c9c9;background:#fdf7f7;border-radius:6px;color:#8a3b3b">' +
+    '<div style="font-size:15px;font-weight:700;margin-bottom:6px">The letter could not be built</div>' +
+    '<div style="font-family:Consolas,monospace;font-size:12px;margin-bottom:8px">' + esc(err.code || 'NO CODE') + '</div>' +
+    '<div style="font-size:12.5px;color:#5f5e5b;line-height:1.5">' + esc(err.message || 'The server sent no text.') + '</div>' +
+    (err.requestId ? '<div style="font-size:11.5px;color:#6b7280;margin-top:6px">requestId: ' + esc(err.requestId) + '</div>' : '') +
+  '</div>';
+}
+
+function render() {
+  const sheet = $('sheet'); if (!sheet) return;
+  const fatal = fatalIssues();
+  if (fatal.length) {
+    sheet.innerHTML = '<div style="padding:26px 22px;border:1px solid #e8d9b8;background:#fdf6ec;border-radius:6px;color:#8a5a17">' +
+      '<div style="font-size:15px;font-weight:700;margin-bottom:6px">This address has no offer in it</div>' +
+      '<div style="font-size:12.5px">Missing: ' + esc(fatal.join(', ')) + '. Open the letter from the panel (Copy the offer → Word / Letter) or add ?mock=approved to see it on invented data.</div></div>';
+    setStatus('Missing pageId or token');
+    return;
+  }
+  if (ST.loading) {
+    sheet.innerHTML = '<div style="padding:30px;text-align:center;color:#6b7280">Reading the offer…</div>';
+    setStatus('Reading the offer…');
+    return;
+  }
+  if (ST.error) {
+    sheet.innerHTML = errorHTML(ST.error);
+    setStatus('Error: ' + (ST.error.code || 'NO CODE'));
+    return;
+  }
+  sheet.innerHTML = letterBodyHTML('page');
+  setStatus('Ready — data as of ' + new Date().toLocaleTimeString());
+  if (CTX.word && ST.loaded && !wordDownloaded) {
+    wordDownloaded = true;
+    try {
+      const name = downloadWord();
+      showNote('Word file "' + name + '" is saved to your Downloads folder. Total rate is our sum — replace it with the customer price before sending. The sheet below is the same letter for Print / Save PDF.', 'ok');
+    } catch (e) {
+      showNote('Could not save the Word file automatically. Press «Word (.doc)» above.', 'bad');
+    }
+  } else if (!CTX.word) {
+    showNote('Total rate on this sheet is our sum (cost). In the Word file it is highlighted: replace it with the customer price before sending.', '');
+  }
+}
+
+async function load() {
+  ST.loading = true; ST.loaded = false; ST.error = null;
+  render();
+  const r = await apiCallRaw('offer.state', {});
+  ST.loading = false;
+  if (r && r.ok) {
+    ST.offer = r.offer || null;
+    ST.legs = Array.isArray(r.legs) ? r.legs : [];
+    ST.readAt = r.readAt || null;
+    ST.error = null;
+    ST.loaded = true;
+  } else {
+    ST.error = r || { ok: false, code: 'INTERNAL', message: 'No answer from the channel.' };
+  }
+  render();
+}
+
+/* Кнопка «← Panel» ведёт на пульт с теми же pageId/token. */
+(function setup() {
+  const link = $('panelLink');
+  if (link) {
+    const u = new URL('offer.html', location.href.split('?')[0].split('#')[0]);
+    const p = new URLSearchParams();
+    if (CTX.pageId) p.set('pageId', CTX.pageId);
+    if (CTX.token) p.set('token', CTX.token);
+    if (MOCK_MODE) p.set('mock', MOCK_MODE);
+    if (apiFromUrl) p.set('api', apiFromUrl);
+    u.search = p.toString();
+    link.href = u.toString();
+  }
+  const pb = $('printBtn');
+  if (pb) pb.onclick = () => window.print();
+  const wb = $('wordBtn');
+  if (wb) wb.onclick = () => {
+    try {
+      const name = downloadWord();
+      showNote('Word file "' + name + '" is saved to your Downloads folder. Total rate is our sum — replace it with the customer price before sending.', 'ok');
+    } catch (e) {
+      showNote('Could not save the Word file: ' + (e && e.message ? e.message : 'unknown error'), 'bad');
+    }
+  };
+})();
+
+if (fatalIssues().length) render(); else load();
+</script>
+</body>
+</html>
