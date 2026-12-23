@@ -363,7 +363,7 @@ const URL_LEG = {
   token:  urlParam('token') || (urlParam('mock') ? 'mock-token' : ''),
   api:    urlParam('api') || GAS_ENDPOINT,
   fresh:  /[?&]fresh=1(&|$)/.test(location.search||''),
-  mock:   (urlParam('mock')||'').trim()   /* проверка без сервера: ?mock=1 | offer | submitted | error */
+  mock:   (urlParam('mock')||'').trim()   /* проверка без сервера: ?mock=1 | offer | submitted | done | approved | error */
 };
 
 /* Что сервер рассказал про эту ногу: версия, статус, когда отправлена, значения.
@@ -776,7 +776,7 @@ const BUSY={
   },
   hide(){ const b=$('busy'); if(b) b.classList.remove('on'); }
 };
-/* ─────────── мок для проверки без сервера: ?mock=1 | offer | submitted | error ─────────── */
+/* ─────────── мок для проверки без сервера: ?mock=1 | offer | submitted | done | approved | error ─────────── */
 const MOCK_PAYLOAD={
   origin:null, destination:'Manzhouli',
   estimatedTtLow:null, estimatedTtHigh:null, cost:null, currency:'CNY',
@@ -804,6 +804,11 @@ function mockCall(body){
     if(URL_LEG.mock==='offer') base.offerUrl=offer;
     if(URL_LEG.mock==='submitted'){
       base.version=1; base.status='Submitted'; base.submittedAt='2026-12-18T09:00:00Z';
+      base.payload=MOCK_PAYLOAD; base.offerUrl=offer;
+    }
+    /* ADR-088: принятая нога — Done; старое Approved — страховка на время перехода */
+    if(URL_LEG.mock==='done' || URL_LEG.mock==='approved'){
+      base.version=1; base.status=(URL_LEG.mock==='done'?'Done':'Approved'); base.submittedAt='2026-12-18T09:00:00Z';
       base.payload=MOCK_PAYLOAD; base.offerUrl=offer;
     }
     return base;
@@ -980,7 +985,8 @@ function roRow(k,v,strong){
 function roMoney(n){ return (n==null||n==='')?'—':fmt(n)+' '+CUR; }
 function renderRecorded(){
   const p=REM.payload||{};
-  const locked=REM.status==='Approved'||REM.status==='Locked';
+  /* ADR-088: принятая нога — Done; старое Approved — страховка на время перехода */
+  const locked=REM.status==='Done'||REM.status==='Approved'||REM.status==='Locked';
   renderBackLink();
   $('meta').textContent='Border service · '+((p.destination||S.dest||'border not set'));
   $('status').textContent=(REM.status||'Submitted')+(REM.version?' · v'+REM.version:'');
@@ -1197,7 +1203,7 @@ async function boot(){
         cargo:(rc.cargo&&typeof rc.cargo==='object')?rc.cargo:null };
   LEG.ruTrucks=(r.ruTrucks!=null && +r.ruTrucks>0) ? +r.ruTrucks : null;
   if(URL_LEG.fresh) dropAllDraftsOfLeg();        /* аварийный сброс: только эта нога */
-  if(REM.version>0 || REM.status==='Submitted' || REM.status==='Approved'){ renderRecorded(); return; }
+  if(REM.version>0 || REM.status==='Submitted' || REM.status==='Done' || REM.status==='Approved'){ renderRecorded(); return; }
   const d=load();
   if(d){ S=d; }                                   /* черновик есть — он главнее */
   else{
