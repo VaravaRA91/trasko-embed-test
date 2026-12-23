@@ -190,8 +190,8 @@ function buildMockLegs() {
     if (ruSubmitted) ru.fields = Object.assign(ru.fields, {
       customsPoint: 'Chelyabinsk', estimatedTtLow: 10, estimatedTtHigh: 14,
       rateValidUntil: '2026-12-20', freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
-      waitingRatePerDay: 1500, waitingCurrency: 'CNY',
-      guaranteeStatus: 'Charged on top, 0.1% of cargo value', guaranteeTariff: 0.01,
+      waitingRatePerDay: 1500,
+      guaranteeTariff: 0.01,
       includedServices: ['International transportation freight to TSW', 'Transit declaration',
         'Navigation E-Seal', 'Import Customs Clearance fee', 'Local charges at TSW'],
       excludedServices: ['Customs Transit Guarantee fee 0.1% of cargo value',
@@ -472,7 +472,7 @@ function ruSection() {
   if (isNum(f.freeTimeCustoms)) ft.push('Customs ' + fmt(f.freeTimeCustoms) + ' d');
   if (isNum(f.freeTimeUnloading)) ft.push('Unloading ' + fmt(f.freeTimeUnloading) + ' d');
   const det = isNum(f.waitingRatePerDay)
-    ? 'Detention: ' + money(f.waitingRatePerDay, f.waitingCurrency || f.currency || CURRENCY) + '/truck/day after free time'
+    ? 'Detention: ' + money(f.waitingRatePerDay, f.currency || CURRENCY) + '/truck/day after free time'
     : '';
   if (ft.length || det) {
     rows.push({
