@@ -12,8 +12,11 @@
   Шаги Terms и Hand off убраны. Переход и ноги создаются в конструкторе заявки (builder.html, ADR-054),
   поэтому в пульте нет выбора перехода и кнопки FTL standard.
   С 21.12.2026 (ADR-071, F1-28): пульт только смотрит и показывает статус. Кнопки «Confirm offer» больше нет:
-  оффер становится Approved сам, в конце Submit последней ноги (GAS v51). После перечитки offer.state
+  оффер становится готовым сам, в конце Submit последней ноги (GAS v51). После перечитки offer.state
   пульт показывает статус оффера как он записан в базе.
+  С 22.12.2026 (ADR-088, F1-38): готовый оффер — статус «Quotation is ready» (было Approved), принятая
+  нога — статус Done (было Approved). На время перехода пульт понимает и старое Approved, и старые
+  продажные статусы (Released to Sales, Sales Review, Sent to Client, Selected by Client) — страховка.
   С 22.12.2026 (F5-9, решение владельца, ADR-079): кнопки Word и Letter в блоке Copy the offer серые и
   не нажимаются — их выключили, пока не готовы шаблон КП и offer.letter. Table и Text работают как раньше.
   В строке груза показывается Stackable, когда GAS отдаёт его в offer.cargo (F0-25).
@@ -38,16 +41,16 @@
   Подменить сервер можно так же, как раньше: &api=<адрес /exec> в адресе. Что написано в адресе,
   то важнее константы.
   Проверка без сервера — флаг mock:
-    ?mock=1            две ноги в «In progress»: оффер ждёт ноги, статус «Waiting for Cost Legs»
-    ?mock=submitted    обе ноги Submitted, оффер ещё не Approved (авто-готовность не прошла): статус как есть
-    ?mock=approved     обе ноги Approved, оффер Approved (готов): статус Approved и кнопки копирования для продаж
+    ?mock=1            две ноги в «In progress»: оффер ждёт ноги, статус «Draft»
+    ?mock=submitted    обе ноги Submitted, оффер ещё не готов (авто-готовность не прошла): статус как есть
+    ?mock=approved     обе ноги Done, оффер Quotation is ready (готов, ADR-088): статус и кнопки копирования для продаж
     ?mock=partial      CN Submitted, RU In progress: видно, какая нога ещё не отправлена
     ?mock=empty        ног нет: видно сообщение, что ноги создаются в конструкторе заявки
     ?mock=error        канал отвечает ошибкой: как выглядит понятный текст вместо пустого экрана
-    ?mock=combo        одна combo-нога (v2: In China delivery + Border service + Road - FTL), Approved,
+    ?mock=combo        одна combo-нога (v2: In China delivery + Border service + Road - FTL), Done,
                        с частями цены (ADR-081): показать разбивку и Copy the offer
-    ?mock=ru-border    одна нога «граница + FTL» (v4), Approved, китайской части нет (ADR-081)
-    ?mock=cn-border    CN-нога «только граница» (v3: Border service) + RU-нога FTL, Approved (ADR-083):
+    ?mock=ru-border    одна нога «граница + FTL» (v4), Done, китайской части нет (ADR-081)
+    ?mock=cn-border    CN-нога «только граница» (v3: Border service) + RU-нога FTL, Done (ADR-083):
                        у CN-ноги нет секции Delivery — только Border service, срок ставки в блоке границы
 -->
 <style>
@@ -352,7 +355,8 @@ const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1'
 const CURRENCY = 'CNY';
 
 /* Подтверждения в пульте нет (ADR-071): действие offer.confirm осталось на сервере, но пульт его не зовёт.
-   Оффер становится Approved сам, в конце Submit последней ноги; пульт только читает offer.state. */
+   Оффер становится готовым (Quotation is ready, ADR-088) сам, в конце Submit последней ноги;
+   пульт только читает offer.state. */
 
 /* Переход оффера больше не выбирается в пульте (ADR-056): он приходит с оффера и виден в названии
    «ORD-… · FTL via …». Список переходов и создание ног живут в конструкторе заявки (builder.html). */
@@ -412,13 +416,21 @@ function daysLeft(iso) {
 }
 function statusCls(s) {
   if (!s) return 'status';
-  if (/approved|confirmed|подтвержд|ready|done|handed|sent/i.test(s)) return 'status ok';
+  /* ADR-088: Quotation is ready — зелёный; старые Approved и продажные — тоже зелёные (страховка) */
+  if (/approved|confirmed|подтвержд|ready|done|handed|sent|released|sales review|selected/i.test(s)) return 'status ok';
   if (/waiting|returned|draft|expired|rejected/i.test(s)) return 'status warn';
   return 'status';
 }
+/* ADR-088 (F1-38): готовый оффер = Status = Quotation is ready. Его ставит сервер сам, пульт только читает.
+   На время перехода понимаем и старое Approved, и старые продажные статусы — страховка. */
+const READY_STATUSES = ['quotation is ready', 'approved', 'released to sales', 'sales review', 'sent to client', 'selected by client'];
 function isOfferReady() {
-  /* ADR-047, ADR-071: готовый оффер = Status = Approved. Его ставит сервер сам, пульт только читает. */
-  return /^approved$/i.test(String((ST.offer && ST.offer.status) || '').trim());
+  const s = String((ST.offer && ST.offer.status) || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return READY_STATUSES.indexOf(s) >= 0;
+}
+/* Принятая нога (ADR-088): статус Done; старое Approved понимаем как страховку. */
+function isLegDone(s) {
+  return /^(done|approved)$/i.test(String(s || '').trim());
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -493,8 +505,8 @@ function mockOfferBorder() {
   return 'Alashankou';
 }
 function mockOfferStatus() {
-  /* ADR-047, ADR-071: готовый оффер имеет Status = Approved. */
-  return ['approved', 'combo', 'ru-border', 'cn-border'].indexOf(MOCK_MODE) >= 0 ? 'Approved' : 'Waiting for Cost Legs';
+  /* ADR-088: у оффера два статуса — Draft и Quotation is ready. */
+  return ['approved', 'combo', 'ru-border', 'cn-border'].indexOf(MOCK_MODE) >= 0 ? 'Quotation is ready' : 'Draft';
 }
 function mockReply(action, extra) {
   if (MOCK_MODE === 'error') {
@@ -554,7 +566,7 @@ function buildMockLegs() {
     submittedAt: null, url: 'https://trasko-quotes.example/ru-leg.html?legToken=mock-ru-token', fields: Object.assign(emptyFields(), ruCommon) };
 
   if (['submitted', 'approved', 'partial'].indexOf(MOCK_MODE) >= 0) {
-    cn.status = MOCK_MODE === 'approved' ? 'Approved' : 'Submitted';
+    cn.status = MOCK_MODE === 'approved' ? 'Done' : 'Submitted';
     cn.version = MOCK_MODE === 'approved' ? 2 : 1;
     cn.submittedAt = MOCK_MODE === 'approved' ? '2026-12-10T06:20:00.000Z' : '2026-12-09T09:12:00.000Z';
     cn.fields = Object.assign(cn.fields, {
@@ -568,7 +580,7 @@ function buildMockLegs() {
       comment: 'Rate holds if the cargo is ready at the warehouse by 12 Dec.'
     });
     const ruSubmitted = MOCK_MODE !== 'partial';
-    ru.status = MOCK_MODE === 'approved' ? 'Approved' : (ruSubmitted ? 'Submitted' : 'In progress');
+    ru.status = MOCK_MODE === 'approved' ? 'Done' : (ruSubmitted ? 'Submitted' : 'In progress');
     ru.version = MOCK_MODE === 'approved' ? 2 : (ruSubmitted ? 1 : 0);
     ru.submittedAt = MOCK_MODE === 'approved' ? '2026-12-10T06:20:00.000Z' : (ruSubmitted ? '2026-12-09T14:03:00.000Z' : null);
     if (ruSubmitted) ru.fields = Object.assign(ru.fields, {
@@ -621,7 +633,7 @@ function buildSplitMockLegs() {
     legType: 'RU Leg', pageId: combo ? 'mock-ru-combo' : 'mock-ru-border',
     name: combo ? 'ORD-2626 · RU leg · combo' : 'ORD-2626 · RU leg · border + FTL',
     mode: combo ? ['In China delivery', 'Border service', 'Road - FTL'] : ['Border service', 'Road - FTL'],
-    status: 'Approved', version: 1, submittedAt: '2026-12-10T06:20:00.000Z',
+    status: 'Done', version: 1, submittedAt: '2026-12-10T06:20:00.000Z',
     url: 'https://trasko-quotes.example/' + (combo ? 'ru-combo.html' : 'ru-border.html') + '?legToken=mock-ru-token',
     fields: fields
   }];
@@ -633,7 +645,7 @@ function buildSplitMockLegs() {
    поэтому в сводке оффера Valid until = 20 Dec 2026, а в блоке границы виден свой срок — 31 Dec 2026. */
 function buildBorderOnlyMockLegs() {
   const cn = { legType: 'CN Leg', pageId: 'mock-cn-border', name: 'ORD-2626 · CN leg · border only',
-    mode: ['Border service'], status: 'Approved', version: 1, submittedAt: '2026-12-10T06:20:00.000Z',
+    mode: ['Border service'], status: 'Done', version: 1, submittedAt: '2026-12-10T06:20:00.000Z',
     url: 'https://trasko-quotes.example/cn-border.html?legToken=mock-cn-border-token',
     fields: Object.assign(emptyFields(), {
       destination: 'Suifenhe', cost: null, currency: 'CNY', qty: null, vehicleTypes: [], vehicles: null,
@@ -647,7 +659,7 @@ function buildBorderOnlyMockLegs() {
       excludedServices: ['Additional charges related to China Customs inspection']
     }) };
   const ru = { legType: 'RU Leg', pageId: 'mock-ru', name: 'ORD-2626 · RU leg',
-    mode: ['Road - FTL'], status: 'Approved', version: 2, submittedAt: '2026-12-10T06:20:00.000Z',
+    mode: ['Road - FTL'], status: 'Done', version: 2, submittedAt: '2026-12-10T06:20:00.000Z',
     url: 'https://trasko-quotes.example/ru-leg.html?legToken=mock-ru-token',
     fields: Object.assign(emptyFields(), {
       origin: 'Suifenhe', destination: 'Malmyzh', customsPoint: 'Chelyabinsk',
@@ -836,7 +848,7 @@ function statusMessage() {
     return 'Offer status: ' + s + ' · Request status: Quotation is ready. ' +
       'The server set it after the last leg was submitted — there is nothing to confirm here.';
   }
-  return 'Offer status: ' + s + '. It becomes Approved by itself when the last leg is submitted — ' +
+  return 'Offer status: ' + s + '. It becomes Quotation is ready by itself when the last leg is submitted — ' +
     'there is nothing to confirm here.';
 }
 
@@ -1329,7 +1341,7 @@ function stageSkeleton() {
   return '<div class="cardhead">' +
       '<div><h2>Legs <button class="iconbtn" id="refreshBtn" title="Refresh — re-read the offer and its legs"' +
         ' aria-label="Refresh">↻</button></h2>' +
-        '<p class="lead">What the logists wrote in their legs, read-only. When the last leg is submitted, the offer becomes Approved by itself — the panel only shows the status.</p>' +
+        '<p class="lead">What the logists wrote in their legs, read-only. When the last leg is submitted, the offer becomes Quotation is ready by itself — the panel only shows the status.</p>' +
       '</div>' +
     '</div>' +
     '<div id="legsWrap"></div>';
@@ -1412,7 +1424,7 @@ function errorBlock(err) {
 /* ── карточка ноги: только те поля, что есть в Review этой ноги ── */
 function legCard(leg) {
   const f = leg.fields || {};
-  const appr = leg.status === 'Approved';
+  const appr = isLegDone(leg.status);
   const chipCls = appr ? 'chip app' : (leg.status ? 'chip st' : 'chip none');
   const blocks = blocksFor(leg).map(b => rowsToTable(b.title, b.rows)).join('');
   const svc = svcBox(f);
@@ -1458,8 +1470,8 @@ function borderLineHTML(leg) {
     (diff ? ' <span style="color:#8a5a17">· the offer says ' + esc(ob) + '</span>' : '') + '</div>';
 }
 function verdictBlock(leg) {
-  if (leg.status === 'Approved') {
-    return '<div class="verdict"><div class="note cap">This leg is approved: it is accepted and locked.</div></div>';
+  if (isLegDone(leg.status)) {
+    return '<div class="verdict"><div class="note cap">This leg is done: it is accepted and locked.</div></div>';
   }
   return '';
 }
