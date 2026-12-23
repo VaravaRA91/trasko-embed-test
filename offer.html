@@ -373,8 +373,8 @@ const LBL = {
   borderOneDeclaration: 'Border one declaration', borderExtraDeclaration: 'Border extra declaration',
   reloadType: 'Reload type', freeTimeChina: 'Free time China', freeTimeCustoms: 'Free time customs',
   freeTimeUnloading: 'Free time unloading', waitingRatePerDay: 'Waiting rate per day',
-  waitingCurrency: 'Waiting currency', guaranteeAmount: 'Guarantee amount', guaranteeStatus: 'Guarantee status',
-  comment: 'Comment', ask: 'Ask', replyBy: 'Reply by'
+  guaranteeAmount: 'Guarantee amount',
+  comment: 'Comment'
 };
 const FIELDS = Object.keys(LBL);
 const MONEY = ['cost', 'borderServicePerTruck', 'borderHandlingPerTruck', 'borderOneDeclaration',
@@ -586,8 +586,8 @@ function buildMockLegs() {
     if (ruSubmitted) ru.fields = Object.assign(ru.fields, {
       customsPoint: 'Chelyabinsk', estimatedTtLow: 10, estimatedTtHigh: 14,
       rateValidUntil: '2026-12-20', freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
-      waitingRatePerDay: 1500, waitingCurrency: 'CNY',
-      guaranteeStatus: 'Charged on top, 0.1% of cargo value', guaranteeTariff: 0.01,
+      waitingRatePerDay: 1500,
+      guaranteeTariff: 0.01,
       includedServices: ['International transportation freight to TSW', 'Transit declaration',
         'Navigation E-Seal', 'Import Customs Clearance fee', 'Local charges at TSW'],
       excludedServices: ['Customs Transit Guarantee fee 0.1% of cargo value',
@@ -619,8 +619,8 @@ function buildSplitMockLegs() {
     borderServicePerTruck: border, borderHandlingPerTruck: 38000, borderOneDeclaration: 4000,
     chinaDeliveryCost: china, ruFreightCost: freight,
     freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
-    waitingRatePerDay: 1500, waitingCurrency: 'CNY',
-    guaranteeStatus: 'Charged on top, 0.1% of cargo value', guaranteeTariff: 0.01,
+    waitingRatePerDay: 1500,
+    guaranteeTariff: 0.01,
     includedServices: ['Pickup at shipper’s warehouse and delivery to the border warehouse',
       'Cargo insurance', 'Loading services at origin',
       'International transportation freight to TSW', 'Transit declaration',
@@ -666,8 +666,8 @@ function buildBorderOnlyMockLegs() {
       cost: 390000, currency: 'CNY', qty: 3, vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m',
       estimatedTtLow: 10, estimatedTtHigh: 14, rateValidUntil: '2026-12-20',
       freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
-      waitingRatePerDay: 1500, waitingCurrency: 'CNY',
-      guaranteeStatus: 'Charged on top, 0.1% of cargo value', guaranteeTariff: 0.01,
+      waitingRatePerDay: 1500,
+      guaranteeTariff: 0.01,
       includedServices: ['International transportation freight to TSW', 'Transit declaration',
         'Navigation E-Seal', 'Import Customs Clearance fee', 'Local charges at TSW'],
       excludedServices: ['Customs Transit Guarantee fee 0.1% of cargo value',
@@ -1566,7 +1566,7 @@ function blocksFor(leg) {
     if (isNum(f.freeTimeUnloading)) ft.push('at unloading ' + fmt(f.freeTimeUnloading) + ' d');
     push(rows, 'Free time', ft.length ? ft.join(' · ') : '');
     if (isNum(f.waitingRatePerDay)) {
-      push(rows, 'Detention', money(f.waitingRatePerDay, f.waitingCurrency || c) + ' per truck per day after free time');
+      push(rows, 'Detention', money(f.waitingRatePerDay, c) + ' per truck per day after free time');
     }
     /* ADR-081 (F1-31): у combo-ноги (v2) и ноги «граница + FTL» (v4) цена разбита:
        In China delivery (у v4 нет) · Border service × Qty ноги · RU freight, итог = Cost. */
@@ -1587,11 +1587,11 @@ function blocksFor(leg) {
   /* Extra Leg: показываем всё, что реально записано, без придуманных блоков */
   const rows = [];
   FIELDS.forEach(k => {
-    if (k === 'includedServices' || k === 'excludedServices' || k === 'comment' || k === 'ask') return;
+    if (k === 'includedServices' || k === 'excludedServices' || k === 'comment') return;
     const v = f[k];
     let html = '';
-    if (MONEY.indexOf(k) >= 0) html = money(v, k === 'waitingRatePerDay' ? (f.waitingCurrency || c) : c);
-    else if (k === 'rateValidUntil' || k === 'replyBy') html = v ? dmy(v) : '';
+    if (MONEY.indexOf(k) >= 0) html = money(v, c);
+    else if (k === 'rateValidUntil') html = v ? dmy(v) : '';
     else if (k === 'vehicleTypes') html = (v && v.length) ? esc(v.join(' · ')) : '';
     else if (k === 'origin' || k === 'destination') return; /* они уже в Route */
     else html = v == null ? '' : esc(v);
