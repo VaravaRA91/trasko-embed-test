@@ -1105,7 +1105,7 @@ function roMoney(n){ const cur=(REM.payload&&REM.payload.currency)||CUR;
   return (n==null||n==='')?'—':fmt(n)+' '+esc(cur); }
 function renderRecorded(sentNow){
   const p=REM.payload||{};
-  const locked=REM.status==='Approved'||REM.status==='Locked';
+  const locked=REM.status==='Done'||REM.status==='Approved'||REM.status==='Locked';
   $('meta').textContent=([p.origin,p.destination].filter(Boolean).join(' → ')||'route not set')+' · FTL (international part)';
   $('status').textContent=(REM.status||'Submitted')+(REM.version?' · v'+REM.version:'');
   $('status').className='status'+(locked?'':' sub');
@@ -1279,7 +1279,7 @@ function submitErrorHTML(r){
     }
   } else if(code==='LOCKED'){
     title='This leg is accepted and cannot be changed';
-    detail='Status: '+((r&&r.status)||'Approved')+'. Nothing was written.';
+    detail='Status: '+((r&&r.status)||'Done')+'. Nothing was written.';
   } else if(code==='NETWORK'){
     title='No connection to the server';
     detail='The leg was not sent. Your numbers stay in this browser as a draft. Check the network and press Submit leg again.';
