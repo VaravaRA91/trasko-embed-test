@@ -16,11 +16,13 @@
 
   Адрес:
     <адрес листа>?pageId=<id оффера>&token=<токен оффера>[&api=<адрес /exec>][&word=1]
+  С 22.12.2026 (ADR-088, F1-38): готовый оффер — статус «Quotation is ready» (было Approved), принятая
+  нога — статус Done (было Approved). Лист не проверяет статус: он рисует данные оффера как есть.
   Проверка без сервера — флаг mock:
-    ?mock=approved     готовый оффер с двумя ногами и всеми полями
+    ?mock=approved     готовый оффер: обе ноги Done, оффер Quotation is ready, все поля
     ?mock=empty        ног нет
     ?mock=error        канал отвечает ошибкой
-    ?mock=1, submitted, partial — те же данные, статус не Approved
+    ?mock=1, submitted, partial — те же данные, статус не Quotation is ready
 
   Что на листе и чего нет (ADR-073 п.3):
     — есть: шапка и реквизиты Trasko (постоянные), номер оффера и заявки, дата, Valid until
@@ -174,7 +176,7 @@ function buildMockLegs() {
     fields: Object.assign(emptyFields(), { origin: 'Alashankou', destination: 'Malmyzh', cost: 390000, currency: 'CNY',
       qty: 3, vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m' }) };
   if (['submitted', 'approved', 'partial'].indexOf(MOCK_MODE) >= 0) {
-    cn.status = MOCK_MODE === 'approved' ? 'Approved' : 'Submitted';
+    cn.status = MOCK_MODE === 'approved' ? 'Done' : 'Submitted';
     cn.fields = Object.assign(cn.fields, {
       estimatedTtLow: 5, estimatedTtHigh: 7, rateValidUntil: '2026-12-30',
       selectedAgent: 'Ningbo Trans', borderAgent: 'Sinotrans Border', fapiaoTransport: '9%', fapiaoClearance: '6%',
@@ -184,7 +186,7 @@ function buildMockLegs() {
         'Cargo insurance', 'Loading services at origin', 'Packing, marking & materials'],
       excludedServices: [] });
     const ruSubmitted = MOCK_MODE !== 'partial';
-    ru.status = MOCK_MODE === 'approved' ? 'Approved' : (ruSubmitted ? 'Submitted' : 'In progress');
+    ru.status = MOCK_MODE === 'approved' ? 'Done' : (ruSubmitted ? 'Submitted' : 'In progress');
     if (ruSubmitted) ru.fields = Object.assign(ru.fields, {
       customsPoint: 'Chelyabinsk', estimatedTtLow: 10, estimatedTtHigh: 14,
       rateValidUntil: '2026-12-20', freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
@@ -214,7 +216,7 @@ function mockReply(action, extra) {
       name: 'ORD-2626 · FTL via Alashankou (TEST)',
       orderNumber: 'ORD-2626',
       orderPageId: 'mock-order',
-      status: MOCK_MODE === 'approved' ? 'Approved' : 'Waiting for Cost Legs',
+      status: MOCK_MODE === 'approved' ? 'Quotation is ready' : 'Draft',
       version: 1,
       border: MOCK_MODE === 'empty' ? null : 'Alashankou',
       validUntil: null,
