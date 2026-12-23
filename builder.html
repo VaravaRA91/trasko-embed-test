@@ -20,10 +20,11 @@
        с числами, ниже один список. Карточка одна на все группы: цветная полоса слева
        (серая — Created, синяя — In work, зелёная — Approved, красная — Cancelled),
        заголовок, подстрочник, чипсы ног, статус, Open pulpit ↗.
-       Заголовок — бейджи услуг + ключевая точка (например Border service · FTL · Alashankou),
+       Заголовок — бейджи услуг + ключевая точка (например Border service · Road - FTL · Alashankou),
        если request.state отдаёт serviceType и variantKey (F0-21). ADR-085: serviceType — массив
        строк (старый одиночный формат «строка» тоже читается); бейдж на каждое значение,
-       цвет — по значению. variantKey берётся как отдаёт сервер. Полей нет — name как есть.
+       цвет — по значению (уточнение 22.12.2026, F1-35: имена как Mode of Transport).
+       variantKey берётся как отдаёт сервер. Полей нет — name как есть.
     3. Режимы — строкой пилюль: FTL работает, остальные помечены «·» (наборов ног для них в контракте нет).
     4. В FTL — плитки наборов ног: название, описание словами, цепочка этапов
        (красный — CN-менеджер, синий — RU-менеджер), число ног.
@@ -398,14 +399,19 @@ function offerGroup(o) {
   return 'work';
 }
 const GROUP_CHIP = { work:'work', created:'created', approved:'appr', cancelled:'canc' };
-/* Цвет бейджа — по значению serviceType (ADR-085: In China delivery, Border service, FTL, LTL,
-   TIR, Rail FCL/LCL, Sea FCL/LCL, Air; старые короткие имена RAIL/SEA тоже понимаем). */
+/* Цвет бейджа — по значению serviceType (ADR-085, уточнение 22.12.2026, F1-35).
+   Новые имена = как Mode of Transport в заявке: Road - FTL, Road - LTL, Road - Direct truck (TIR),
+   Road - Direct truck LTL (TIR), Rail - FCL, Rail - LCL, Sea - FCL, Sea - LCL, Sea + Rail FCL,
+   Sea + Rail LCL, Air, Border service, In China delivery; остальное — серый (In Russia Delivery,
+   River, Warehouse, Customs clearance…). Старые короткие имена (FTL, LTL, TIR, Rail FCL, Sea LCL,
+   RAIL, SEA, RAIL+SEA) оставлены для страховки. */
 function modeBadgeClass(mode) {
-  const m = String(mode || '').trim().toUpperCase();
-  if (m === 'FTL' || m === 'LTL') return 'm-ftl';
-  if (m === 'TIR') return 'm-tir';
-  if (m === 'RAIL' || m === 'RAIL FCL' || m === 'RAIL LCL') return 'm-rail';
-  if (m === 'SEA' || m === 'RAIL+SEA' || m === 'SEA FCL' || m === 'SEA LCL') return 'm-sea';
+  const m = String(mode || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  if (m === 'ROAD - FTL' || m === 'ROAD - LTL' || m === 'FTL' || m === 'LTL') return 'm-ftl';
+  if (m === 'ROAD - DIRECT TRUCK (TIR)' || m === 'ROAD - DIRECT TRUCK LTL (TIR)' || m === 'TIR') return 'm-tir';
+  if (m === 'RAIL - FCL' || m === 'RAIL - LCL' || m === 'RAIL' || m === 'RAIL FCL' || m === 'RAIL LCL') return 'm-rail';
+  if (m === 'SEA - FCL' || m === 'SEA - LCL' || m === 'SEA + RAIL FCL' || m === 'SEA + RAIL LCL' ||
+      m === 'SEA' || m === 'RAIL+SEA' || m === 'SEA FCL' || m === 'SEA LCL') return 'm-sea';
   if (m === 'AIR') return 'm-air';
   if (m === 'BORDER SERVICE') return 'm-border';
   if (m === 'IN CHINA DELIVERY') return 'm-china';
@@ -548,7 +554,7 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Alashankou',
       status: 'Approved',
       border: 'Alashankou',
-      serviceType: ['In China delivery', 'Border service', 'FTL'], variantKey: 'Alashankou',
+      serviceType: ['In China delivery', 'Border service', 'Road - FTL'], variantKey: 'Alashankou',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-alashankou&token=offer_demo1',
       legs: [
         { legType: 'CN Leg', status: 'Approved', version: 1 },
@@ -560,7 +566,7 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Manzhouli',
       status: 'Draft',
       border: 'Manzhouli',
-      serviceType: ['Border service', 'FTL'], variantKey: 'Manzhouli',
+      serviceType: ['Border service', 'Road - FTL'], variantKey: 'Manzhouli',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-manzhouli&token=offer_demo2',
       legs: [
         { legType: 'CN Leg', status: 'In progress', version: 0 },
@@ -572,7 +578,7 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Horgos',
       status: 'Draft',
       border: 'Horgos',
-      serviceType: ['FTL'], variantKey: 'Horgos',
+      serviceType: ['Road - FTL'], variantKey: 'Horgos',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-horgos&token=offer_demo3',
       legs: [
         { legType: 'CN Leg', status: 'Not started', version: 0 },
@@ -584,7 +590,7 @@ function mockOffersInit() {
       name: 'ORD-2720 · FTL via Suifenhe',
       status: 'Rejected by Client',
       border: 'Suifenhe',
-      serviceType: ['Border service', 'FTL'], variantKey: 'Suifenhe',
+      serviceType: ['Border service', 'Road - FTL'], variantKey: 'Suifenhe',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-suifenhe&token=offer_demo4',
       legs: [
         { legType: 'CN Leg', status: 'Approved', version: 1 },
@@ -651,13 +657,14 @@ function mockReply(action, extra) {
         reply.push({ border: b, offerPageId: found.offerPageId, url: found.url, repeated: true, legs: found.legs });
         return;
       }
-      /* §9.16.2 / ADR-085: какие услуги у набора ног — такие и значения serviceType */
+      /* §9.16.2 / ADR-085: какие услуги у набора ног — такие и значения serviceType
+         (уточнение 22.12.2026, F1-35: имена как Mode of Transport — Road - FTL и т. д.) */
       const variantServices = {
-        v1: ['In China delivery', 'Border service', 'FTL'],
-        v2: ['In China delivery', 'Border service', 'FTL'],
-        v3: ['Border service', 'FTL'],
-        v4: ['Border service', 'FTL'],
-        v5: ['FTL']
+        v1: ['In China delivery', 'Border service', 'Road - FTL'],
+        v2: ['In China delivery', 'Border service', 'Road - FTL'],
+        v3: ['Border service', 'Road - FTL'],
+        v4: ['Border service', 'Road - FTL'],
+        v5: ['Road - FTL']
       };
       /* имя дубля по ADR-082: <номер> · FTL via <переход> (N), N = сколько уже есть + 1 */
       const n = same.length + 1;
@@ -668,7 +675,7 @@ function mockReply(action, extra) {
         name: 'ORD-2720 · FTL via ' + b + numSuffix,
         status: 'Draft',
         border: b,
-        serviceType: (variantServices[variant] || ['FTL']).slice(), variantKey: b,
+        serviceType: (variantServices[variant] || ['Road - FTL']).slice(), variantKey: b,
         url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-' + slug + '&token=offer_mock_' + slug,
         legs: mockLegsForVariant(variant)
       };
