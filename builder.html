@@ -18,7 +18,10 @@
     1. Шапка заявки: номер, название, точки, стоимость груза, Refresh.
     2. Блок Offers (ADR-068, F1-26): пилюли-фильтр All · Created · In work · Approved · Cancelled
        с числами, ниже один список. Карточка одна на все группы: цветная полоса слева
-       (серая — Created, синяя — In work, зелёная — Approved, красная — Cancelled),
+       (серая — Created, синяя — In work, зелёная — Approved, красная — Cancelled).
+       ADR-088 (F1-39): статус оффера для группы «Approved» — `Quotation is ready`
+       (старое `Approved` и старые продажные — страховка); статус ноги `Done` — как принятая
+       (старое `Approved` — страховка).
        строка в одну линию (F1-36, уточнение ADR-068 22.12.2026): бейджи услуг → ключевая точка →
        чипсы ног → статус → Open pulpit ↗. Подстрочника (номер заказа · название оффера) нет.
        Колонки ровные: услуги · точка · ноги · статус · ссылка (сетка; на узком окне — перенос).
@@ -396,17 +399,19 @@ const hhmm = iso => {
   if (isNaN(d)) return String(iso || '');
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 };
+/* ADR-088: принятая нога — `Done` (старое `Approved` — страховка), цвет как у прежнего Approved. */
 function legChipClass(s) {
   if (!s) return 'ochip created';
-  if (/submitted|approved/i.test(s)) return 'ochip ok';
+  if (/submitted|approved|\bdone\b/i.test(s)) return 'ochip ok';
   if (/in progress/i.test(s)) return 'ochip warn';
   return 'ochip created';
 }
-/* Группы офферов по ADR-068. */
+/* Группы офферов по ADR-068. ADR-088: «апрув» — `Quotation is ready`
+   (старое `Approved` и старые продажные — страховка); всё остальное — «в работе». */
 function offerGroup(o) {
   const st = String((o && o.status) || '').toLowerCase();
   if (/rejected|expired|cancel/.test(st)) return 'cancelled';
-  if (/approved|released|sales|client|selected/.test(st)) return 'approved';
+  if (/quotation is ready|approved|released|sales|client|selected/.test(st)) return 'approved';
   const anyStarted = ((o && o.legs) || []).some(l => !/^not started$|^$/i.test(String(l.status || '').trim()));
   if (/^draft$/.test(st) && !anyStarted) return 'created';
   return 'work';
@@ -570,13 +575,13 @@ function mockOffersInit() {
     {
       offerPageId: 'mock-offer-alashankou',
       name: 'ORD-2720 · FTL via Alashankou',
-      status: 'Approved',
+      status: 'Quotation is ready',
       border: 'Alashankou',
       serviceType: ['In China delivery', 'Border service', 'Road - FTL'], variantKey: 'Alashankou',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-alashankou&token=offer_demo1',
       legs: [
-        { legType: 'CN Leg', status: 'Approved', version: 1 },
-        { legType: 'RU Leg', status: 'Approved', version: 1 }
+        { legType: 'CN Leg', status: 'Done', version: 1 },
+        { legType: 'RU Leg', status: 'Done', version: 1 }
       ]
     },
     {
@@ -611,8 +616,8 @@ function mockOffersInit() {
       serviceType: ['Border service', 'Road - FTL'], variantKey: 'Suifenhe',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-suifenhe&token=offer_demo4',
       legs: [
-        { legType: 'CN Leg', status: 'Approved', version: 1 },
-        { legType: 'RU Leg', status: 'Approved', version: 1 }
+        { legType: 'CN Leg', status: 'Done', version: 1 },
+        { legType: 'RU Leg', status: 'Done', version: 1 }
       ]
     }
   ];
