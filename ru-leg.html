@@ -131,16 +131,6 @@
   .subrow .rateIn{flex:0 0 100px;text-align:right;padding:4px 8px;font-size:13px}
   .subrow .subhint{flex:0 0 auto;font-size:11.5px;color:#787774;text-align:right;padding-top:6px;white-space:nowrap}
 
-  /* карточка груза из заявки (ADR-076, только чтение) */
-  .cargo-box{background:#f7f7f5;border:1px solid #eeedea;border-radius:6px;padding:10px 12px;margin-bottom:16px;font-size:12px}
-  .cargo-box .ch{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--brand);margin-bottom:6px}
-  .cargo-box .ro{font-weight:400;text-transform:none;letter-spacing:0;color:#9b9a97}
-  .cargo-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
-  .cargo-grid .ci{display:flex;gap:6px;min-width:0}
-  .cargo-grid .ck{color:#787774;flex:none}
-  .cargo-grid .cv{color:#1f2937;font-weight:500;overflow-wrap:anywhere}
-  @media(max-width:560px){ .cargo-grid{grid-template-columns:1fr} }
-
   table.doc{width:100%;border-collapse:collapse;font-size:12.5px}
   table.doc td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
   .svc2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -294,8 +284,6 @@ const LEG = {
   gateway:'',        /* Gateway / Border — из context.origin (ADR-039) */
   unloadingPoint:'', /* Point of Unloading — из context.unloadingPoint (заявка) */
   loadingPoint:'',   /* Loading point заявки (F0-14) */
-  requestNumber:'',  /* номер заявки (F0-14) */
-  cargo:null,        /* карточка груза из заявки (ADR-076, только чтение) */
   cargoValue:null    /* Cargo value — из заявки (ADR-046); отсюда предупреждение про тариф гарантии */
 };
 
@@ -479,57 +467,6 @@ const cityOf=s=>String(s||'').split(',')[0].trim();
 const validPast=()=>!!S.valid && String(S.valid).slice(0,10) < todayISO();
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-/* ─────────── карточка груза из заявки (ADR-076, только чтение) ───────────
-   Данные приходят в ответе leg полем context.cargo (F0-14, GAS-контракт).
-   Пока сервер их не отдаёт — карточки просто нет; в базу ничего не пишется. */
-function normCargo(c){
-  if(!c || typeof c!=='object') return null;
-  const pick=(...keys)=>{
-    for(let i=0;i<keys.length;i++){
-      const v=c[keys[i]];
-      if(v!==undefined && v!==null && String(v).trim()!=='') return v;
-    }
-    return null;
-  };
-  const o={name:pick('name'), weight:pick('weight'), volume:pick('volume'), places:pick('places'),
-    pkg:pick('package'), hsCode:pick('hsCode','hs_code'), incoterms:pick('incoterms'), stackable:pick('stackable')};
-  return Object.keys(o).some(k=>o[k]!==null) ? o : null;
-}
-function cargoTxt(v){ return (v==null||v==='')?'—':esc(v); }
-function cargoNum(v,unit){
-  if(v==null||v==='') return '—';
-  const n=+v;
-  return isNaN(n)?esc(v):fmt(n)+(unit?' '+unit:'');
-}
-function stackableText(v){
-  if(v==null||v==='') return '—';
-  if(v===true) return 'Yes';
-  if(v===false) return 'No';
-  const s=String(v).trim();
-  if(/^(true|yes|y)$/i.test(s)) return 'Yes';
-  if(/^(false|no|n)$/i.test(s)) return 'No';
-  return esc(s);
-}
-function cargoPairs(){
-  const c=LEG.cargo; if(!c) return [];
-  return [
-    ['Cargo description', cargoTxt(c.name)],
-    ['Weight', cargoNum(c.weight,'kg')],
-    ['Volume', cargoNum(c.volume,'m³')],
-    ['Places', cargoNum(c.places)],
-    ['Package', cargoTxt(c.pkg)],
-    ['HS code', cargoTxt(c.hsCode)],
-    ['Incoterms', cargoTxt(c.incoterms)],
-    ['Stackable', stackableText(c.stackable)]
-  ];
-}
-function cargoCardHTML(){
-  const pairs=cargoPairs(); if(!pairs.length) return '';
-  return '<div class="cargo-box"><div class="ch"><span>Cargo from request'+
-    (LEG.requestNumber?' · '+esc(LEG.requestNumber):'')+'</span><span class="ro">read-only</span></div>'+
-    '<div class="cargo-grid">'+pairs.map(p=>'<div class="ci"><span class="ck">'+p[0]+'</span><span class="cv">'+p[1]+'</span></div>').join('')+'</div></div>';
-}
-
 function totalTrucks(){ return S.trucks.reduce((a,t)=>a+ +t.qty,0); }
 function freightTotal(){ return S.trucks.reduce((a,t)=>a + (+t.qty)*(+t.cost||0), 0); }
 function trucksText(){
@@ -589,7 +526,6 @@ function paintStepper(){
 /* ─────────── steps ─────────── */
 function stepRate(){
   return '<h2>Route &amp; rates</h2><p class="lead">Route and the rate per truck. Currency is CNY.</p>'+
-  cargoCardHTML()+
   '<div class="grid2">'+
     '<div class="f"><label class="req">From</label><input id="origin" placeholder="Border crossing"></div>'+
     '<div class="f"><label class="req">To</label>'+
@@ -916,16 +852,9 @@ function svcDetail(s){
 }
 
 /* ─────────── review ─────────── */
-function pushCargoRows(out){
-  const pairs=cargoPairs(); if(!pairs.length) return;
-  out.push([null,'Cargo from request'+(LEG.requestNumber?' · '+esc(LEG.requestNumber):'')]);
-  const map=[['Cargo description',0],['Weight',1],['Volume',2],['Places',3],['Package',4],['HS code',5],['Incoterms',6],['Stackable',7]];
-  map.forEach(m=>out.push([m[0], pairs[m[1]][1]]));
-}
 function rows(){
   const sv=svcRow();
   const out=[];
-  pushCargoRows(out);
   out.push([null,'FTL · international part']);
 
   if(S.origin||S.dest) out.push(['Route',[S.origin,S.dest].filter(Boolean).join(' → ')]);
@@ -1141,11 +1070,6 @@ function renderRecorded(sentNow){
       '<tr><td class="k">Included</td><td>'+list(inc)+'</td></tr>'+
       '<tr><td class="k">Not included</td><td>'+list(exc)+'</td></tr>'+
       (p.comment?('<tr class="sec"><td colspan="2">Notes</td></tr>'+roRow('Comment',esc(p.comment))):'')+
-      (function(){
-        const pairs=cargoPairs(); if(!pairs.length) return '';
-        return '<tr class="sec"><td colspan="2">Cargo from request'+(LEG.requestNumber?' · '+esc(LEG.requestNumber):'')+'</td></tr>'+
-          pairs.map(x=>'<tr><td class="k">'+x[0]+'</td><td>'+x[1]+'</td></tr>').join('');
-      })()+
     '</table>'+
     '<div class="note" style="margin-top:14px">'+esc(locked
       ?'This leg is accepted: it can no longer be changed.'
@@ -1183,14 +1107,9 @@ async function boot(){
      это значение по умолчанию для поля To (место выгрузки); поле остаётся редактируемым. */
   const ctxUnloading = (r.context && r.context.unloadingPoint!=null) ? String(r.context.unloadingPoint).trim() : '';
   LEG.unloadingPoint = ctxUnloading;
-  /* Остаток заявки (ADR-076, F0-14): Loading point, номер заявки и карточка груза — только чтение.
-     Пока GAS поле не отдаёт — LEG.cargo остаётся null, карточки на экране нет. */
+  /* Остаток заявки (F0-14): Loading point — только чтение. */
   const ctxObj = r.context || {};
   LEG.loadingPoint = (ctxObj.loadingPoint!=null) ? String(ctxObj.loadingPoint).trim() : '';
-  LEG.requestNumber = ctxObj.requestNumber!=null ? String(ctxObj.requestNumber).trim()
-                    : ctxObj.orderNumber!=null ? String(ctxObj.orderNumber).trim()
-                    : ctxObj.request!=null ? String(ctxObj.request).trim() : '';
-  LEG.cargo = normCargo(ctxObj.cargo || r.cargo);
   if(CTX.fresh) clearThisLegDrafts();          /* аварийный сброс: только эта нога */
   if(REM.version>0){ renderRecorded(); return; }   /* отправлено — показываем записанное */
   const d=load();
