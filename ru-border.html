@@ -116,15 +116,6 @@
   .total-box .tl.ref{color:#9b9a97;font-size:12px}
   .total-box .tl.sum{margin-top:6px;padding-top:8px;border-top:1px solid #e3e2df;font-weight:700;color:var(--brand);font-size:13.5px}
 
-  .cargo-box{background:#f7f7f5;border:1px solid #eeedea;border-radius:6px;padding:10px 12px;margin-bottom:16px;font-size:12px}
-  .cargo-box .ch{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--brand);margin-bottom:6px}
-  .cargo-box .ro{font-weight:400;text-transform:none;letter-spacing:0;color:#9b9a97}
-  .cargo-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
-  .cargo-grid .ci{display:flex;gap:6px;min-width:0}
-  .cargo-grid .ck{color:#787774;flex:none}
-  .cargo-grid .cv{color:#1f2937;font-weight:500;overflow-wrap:anywhere}
-  @media(max-width:560px){ .cargo-grid{grid-template-columns:1fr} }
-
   .flist{display:flex;flex-direction:column;gap:0}
   .fline{display:flex;align-items:flex-start;gap:14px;padding:10px 0;border-bottom:1px solid #f4f4f2}
   .fline:last-child{border-bottom:0}
@@ -286,15 +277,13 @@ const CTX = {
   fresh:  Q.get('fresh') === '1'
 };
 
-/* ─────────── контекст ноги (ADR-039, ADR-046, ADR-076) ───────────
-   leg отдаёт context: origin (переход), unloadingPoint, loadingPoint, номер заявки и cargo
+/* ─────────── контекст ноги (ADR-039, ADR-046) ───────────
+   leg отдаёт context: origin (переход), unloadingPoint, loadingPoint
    (остаток заявки, только чтение). Пустое значение — поле честно пустое. */
 const LEG = {
   gateway:'',
   unloadingPoint:'',
   loadingPoint:'',
-  requestNumber:'',
-  cargo:null,
   cargoValue:null
 };
 
@@ -467,55 +456,6 @@ function borderTotal(){ return borderRate() * totalTrucks(); }
 function grandTotal(){ return freightTotal() + borderTotal(); }
 function waitTotal(){ return (+S.waitRate||0) * (totalTrucks()||1); }
 
-/* ─────────── карточка груза из заявки (ADR-076, только чтение) ─────────── */
-function normCargo(c){
-  if(!c || typeof c!=='object') return null;
-  const pick=(...keys)=>{
-    for(let i=0;i<keys.length;i++){
-      const v=c[keys[i]];
-      if(v!==undefined && v!==null && String(v).trim()!=='') return v;
-    }
-    return null;
-  };
-  const o={name:pick('name'), weight:pick('weight'), volume:pick('volume'), places:pick('places'),
-    pkg:pick('package'), hsCode:pick('hsCode','hs_code'), incoterms:pick('incoterms'), stackable:pick('stackable')};
-  return Object.keys(o).some(k=>o[k]!==null) ? o : null;
-}
-function cargoTxt(v){ return (v==null||v==='')?'—':esc(v); }
-function cargoNum(v,unit){
-  if(v==null||v==='') return '—';
-  const n=+v;
-  return isNaN(n)?esc(v):fmt(n)+(unit?' '+unit:'');
-}
-function stackableText(v){
-  if(v==null||v==='') return '—';
-  if(v===true) return 'Yes';
-  if(v===false) return 'No';
-  const s=String(v).trim();
-  if(/^(true|yes|y)$/i.test(s)) return 'Yes';
-  if(/^(false|no|n)$/i.test(s)) return 'No';
-  return esc(s);
-}
-function cargoPairs(){
-  const c=LEG.cargo; if(!c) return [];
-  return [
-    ['Cargo description', cargoTxt(c.name)],
-    ['Weight', cargoNum(c.weight,'kg')],
-    ['Volume', cargoNum(c.volume,'m³')],
-    ['Places', cargoNum(c.places)],
-    ['Package', cargoTxt(c.pkg)],
-    ['HS code', cargoTxt(c.hsCode)],
-    ['Incoterms', cargoTxt(c.incoterms)],
-    ['Stackable', stackableText(c.stackable)]
-  ];
-}
-function cargoCardHTML(){
-  const pairs=cargoPairs(); if(!pairs.length) return '';
-  return '<div class="cargo-box"><div class="ch"><span>Cargo from request'+
-    (LEG.requestNumber?' · '+esc(LEG.requestNumber):'')+'</span><span class="ro">read-only</span></div>'+
-    '<div class="cargo-grid">'+pairs.map(p=>'<div class="ci"><span class="ck">'+p[0]+'</span><span class="cv">'+p[1]+'</span></div>').join('')+'</div></div>';
-}
-
 function svcRow(){ return {
   inc:S.svc.filter(s=>s.on===true).map(s=>s.name+svcDetail(s)),
   exc:S.svc.filter(s=>s.on===false).map(s=>s.name+(!s.on && +s.rate>0
@@ -561,7 +501,6 @@ function paintStepper(){
 function stepRate(){
   return '<h2>Route &amp; rates</h2>'+
   '<p class="lead">FTL from the border crossing and the border service in one card. Currency is CNY. One total cost — the border service sits inside it.</p>'+
-  cargoCardHTML()+
   '<div class="grid2">'+
     '<div class="f"><label class="req">From</label><input id="origin" placeholder="Border crossing"></div>'+
     '<div class="f"><label class="req">To</label>'+
@@ -895,16 +834,9 @@ function svcDetail(s){
 }
 
 /* ─────────── review ─────────── */
-function pushCargoRows(out){
-  const pairs=cargoPairs(); if(!pairs.length) return;
-  out.push([null,'Cargo from request'+(LEG.requestNumber?' · '+esc(LEG.requestNumber):'')]);
-  const map=[['Cargo description',0],['Weight',1],['Volume',2],['Places',3],['Package',4],['HS code',5],['Incoterms',6],['Stackable',7]];
-  map.forEach(m=>out.push([m[0], pairs[m[1]][1]]));
-}
 function rows(){
   const sv=svcRow();
   const out=[];
-  pushCargoRows(out);
 
   out.push([null,'Offer']);
   if(S.origin||S.dest) out.push(['Route', esc([S.origin,S.dest].filter(Boolean).join(' → '))]);
@@ -1128,11 +1060,6 @@ function renderRecorded(sentNow){
       '<tr><td class="k">Included</td><td>'+list(inc)+'</td></tr>'+
       '<tr><td class="k">Not included</td><td>'+list(exc)+'</td></tr>'+
       (p.comment?('<tr class="sec"><td colspan="2">Notes</td></tr>'+roRow('Comment',esc(p.comment))):'')+
-      (function(){
-        const pairs=cargoPairs(); if(!pairs.length) return '';
-        return '<tr class="sec"><td colspan="2">Cargo from request'+(LEG.requestNumber?' · '+esc(LEG.requestNumber):'')+'</td></tr>'+
-          pairs.map(x=>'<tr><td class="k">'+x[0]+'</td><td>'+x[1]+'</td></tr>').join('');
-      })()+
     '</table>'+
     '<div class="note" style="margin-top:14px">'+esc(locked
       ?'This leg is accepted: it can no longer be changed.'
@@ -1163,12 +1090,6 @@ async function boot(){
   LEG.gateway = (ctx.origin!=null) ? String(ctx.origin).trim() : '';
   LEG.unloadingPoint = (ctx.unloadingPoint!=null) ? String(ctx.unloadingPoint).trim() : '';
   LEG.loadingPoint = (ctx.loadingPoint!=null) ? String(ctx.loadingPoint).trim() : '';
-  LEG.requestNumber = ctx.requestNumber!=null ? String(ctx.requestNumber).trim()
-                    : ctx.orderNumber!=null ? String(ctx.orderNumber).trim()
-                    : ctx.request!=null ? String(ctx.request).trim() : '';
-  /* Карточка груза (ADR-076, F0-14): приходит в context.cargo. Пока сервер поле не отдаёт —
-     LEG.cargo остаётся null, и карточки просто нет. */
-  LEG.cargo = normCargo(ctx.cargo || r.cargo);
   if(CTX.fresh) clearThisLegDrafts();
   if(REM.version>0){ renderRecorded(); return; }
   const d=load();
