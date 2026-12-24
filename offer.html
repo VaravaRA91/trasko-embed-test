@@ -366,7 +366,7 @@ const CURRENCY = 'CNY';
 const LBL = {
   origin: 'Origin', destination: 'Destination', customsPoint: 'Customs Point',
   estimatedTtLow: 'Estimated TT Low', estimatedTtHigh: 'Estimated TT High',
-  cost: 'Cost', currency: 'Currency', rateValidUntil: 'Rate valid until',
+  cost: 'Cost', rateValidUntil: 'Rate valid until',
   selectedAgent: 'Selected agent', borderAgent: 'Border agent', fapiaoTransport: 'Fapiao transport', fapiaoClearance: 'Fapiao clearance',
   vehicleTypes: 'Vehicle types', qty: 'Qty', vehicles: 'Vehicles', serviceTerms: 'Service terms',
   borderServicePerTruck: 'Border service per truck', borderHandlingPerTruck: 'Border handling per truck',
@@ -553,9 +553,9 @@ function buildMockLegs() {
   if (MOCK_MODE === 'combo' || MOCK_MODE === 'ru-border') return buildSplitMockLegs();
   if (MOCK_MODE === 'cn-border') return buildBorderOnlyMockLegs();
   const brd = MOCK.borderWritten || 'Alashankou';
-  const cnCommon = { origin: 'Shangrao', destination: brd, cost: 12000, currency: 'CNY', qty: 2,
+  const cnCommon = { origin: 'Shangrao', destination: brd, cost: 12000, qty: 2,
                      vehicleTypes: ['13.7 m'], vehicles: '2×13.7 m' };
-  const ruCommon = { origin: brd, destination: 'Malmyzh', cost: 390000, currency: 'CNY', qty: 3,
+  const ruCommon = { origin: brd, destination: 'Malmyzh', cost: 390000, qty: 3,
                      vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m' };
 
   const cn = { legType: 'CN Leg', pageId: 'mock-cn', name: 'ORD-2626 · CN leg',
@@ -614,7 +614,7 @@ function buildSplitMockLegs() {
     destination: 'Malmyzh', customsPoint: 'Chelyabinsk',
     estimatedTtLow: combo ? 15 : 10, estimatedTtHigh: combo ? 21 : 14,
     rateValidUntil: '2026-12-20',
-    cost: cost, currency: 'CNY', qty: qty,
+    cost: cost, qty: qty,
     vehicleTypes: ['17.5 m'], vehicles: qty + '×17.5 m',
     borderServicePerTruck: border, borderHandlingPerTruck: 38000, borderOneDeclaration: 4000,
     chinaDeliveryCost: china, ruFreightCost: freight,
@@ -648,7 +648,7 @@ function buildBorderOnlyMockLegs() {
     mode: ['Border service'], status: 'Done', version: 1, submittedAt: '2026-12-10T06:20:00.000Z',
     url: 'https://trasko-quotes.example/cn-border.html?legToken=mock-cn-border-token',
     fields: Object.assign(emptyFields(), {
-      destination: 'Suifenhe', cost: null, currency: 'CNY', qty: null, vehicleTypes: [], vehicles: null,
+      destination: 'Suifenhe', cost: null, qty: null, vehicleTypes: [], vehicles: null,
       rateValidUntil: '2026-12-31',
       borderAgent: 'Sinotrans Border', fapiaoClearance: '6%', borderServicePerTruck: 42000,
       borderHandlingPerTruck: 38000, borderOneDeclaration: 4000, borderExtraDeclaration: 1500,
@@ -663,7 +663,7 @@ function buildBorderOnlyMockLegs() {
     url: 'https://trasko-quotes.example/ru-leg.html?legToken=mock-ru-token',
     fields: Object.assign(emptyFields(), {
       origin: 'Suifenhe', destination: 'Malmyzh', customsPoint: 'Chelyabinsk',
-      cost: 390000, currency: 'CNY', qty: 3, vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m',
+      cost: 390000, qty: 3, vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m',
       estimatedTtLow: 10, estimatedTtHigh: 14, rateValidUntil: '2026-12-20',
       freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
       waitingRatePerDay: 1500,
@@ -686,7 +686,7 @@ const ruLeg = () => legByType('RU Leg');
 const extraLegs = () => ST.legs.filter(l => l.legType !== 'CN Leg' && l.legType !== 'RU Leg');
 const qtyOf = leg => (leg && leg.fields && isNum(leg.fields.qty) && +leg.fields.qty > 0) ? +leg.fields.qty : 0;
 const moneyOf = leg => (leg && leg.fields && isNum(leg.fields.cost)) ? +leg.fields.cost : null;
-const curOf = leg => CURRENCY; /* валюта одна — юань (ADR-046) */
+const curOf = leg => CURRENCY; /* валюта одна — юань (ADR-046, ADR-097) */
 const borderOf = leg => (leg && leg.fields && isNum(leg.fields.borderServicePerTruck)) ? +leg.fields.borderServicePerTruck : null;
 
 /* ── части цены combo-ноги (v2) и ноги «граница + FTL» (v4) — ADR-081 (F1-31) ──
@@ -1519,7 +1519,7 @@ function trucksTxt(f) {
 /* Состав блоков — из Review соответствующей ноги (ADR-032). Поля между ногами не переносим. */
 function blocksFor(leg) {
   const f = leg.fields || {};
-  const c = f.currency;
+  const c = CURRENCY; /* валюту из ноги убрали, везде юань (ADR-097) */
   if (leg.legType === 'CN Leg') {
     /* ADR-083 (F1-33): у CN-ноги «только граница» доставки нет. Секции Delivery нет совсем:
        ни Route, ни Transit, ни Agent, ни Fapiao transport, ни Trucks, ни Delivery total.

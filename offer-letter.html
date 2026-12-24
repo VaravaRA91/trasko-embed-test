@@ -169,11 +169,11 @@ function buildMockLegs() {
   if (MOCK_MODE === 'empty') return [];
   const cn = { legType: 'CN Leg', pageId: 'mock-cn', name: 'ORD-2626 · CN leg',
     mode: ['In China delivery', 'Border service'], status: 'In progress', version: 0, submittedAt: null, url: null,
-    fields: Object.assign(emptyFields(), { origin: 'Shangrao', destination: 'Alashankou', cost: 12000, currency: 'CNY',
+    fields: Object.assign(emptyFields(), { origin: 'Shangrao', destination: 'Alashankou', cost: 12000,
       qty: 2, vehicleTypes: ['13.7 m'], vehicles: '2×13.7 m' }) };
   const ru = { legType: 'RU Leg', pageId: 'mock-ru', name: 'ORD-2626 · RU leg',
     mode: ['Road - FTL'], status: 'In progress', version: 0, submittedAt: null, url: null,
-    fields: Object.assign(emptyFields(), { origin: 'Alashankou', destination: 'Malmyzh', cost: 390000, currency: 'CNY',
+    fields: Object.assign(emptyFields(), { origin: 'Alashankou', destination: 'Malmyzh', cost: 390000,
       qty: 3, vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m' }) };
   if (['submitted', 'approved', 'partial'].indexOf(MOCK_MODE) >= 0) {
     cn.status = MOCK_MODE === 'approved' ? 'Done' : 'Submitted';
@@ -472,7 +472,7 @@ function ruSection() {
   if (isNum(f.freeTimeCustoms)) ft.push('Customs ' + fmt(f.freeTimeCustoms) + ' d');
   if (isNum(f.freeTimeUnloading)) ft.push('Unloading ' + fmt(f.freeTimeUnloading) + ' d');
   const det = isNum(f.waitingRatePerDay)
-    ? 'Detention: ' + money(f.waitingRatePerDay, f.currency || CURRENCY) + '/truck/day after free time'
+    ? 'Detention: ' + money(f.waitingRatePerDay, CURRENCY) + '/truck/day after free time'
     : '';
   if (ft.length || det) {
     rows.push({
