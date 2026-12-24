@@ -50,6 +50,8 @@
   таблицы (cellspacing=0 cellpadding=0); шрифт 8pt (≈10.5px), поля ячейки 1px 5px; услуги — одной
   строкой через « · »; короткие соседние строки склеены в одну («Offer no. · Offer date»,
   «Transit · Rate valid until»). Ширина — как в F5-7 (в поля A4).
+  С 24.12.2026 (ADR-110, F1-50): в маршруте (clientRouteTxt — Table / Text / Short Offer) соседние
+  точки-дубли с вложенностью схлопываются: «Moscow → Moscow, RU — склад» → «Moscow, RU — склад».
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -76,6 +78,8 @@
     ?mock=expired     обе ноги Done, статус оффера «Expired» (ADR-104): тревожный, Copy the offer нет
     ?mock=not-started обе ноги Not started, статус оффера Draft (ADR-106): серые карточки и подсказка сверху
     ?mock=not-started-one CN Not started (серая карточка), RU In progress (обычная); подсказки нет
+    ?mock=nested-route обе ноги Done, маршрут с вложенным дублем точки (ADR-110, F1-50):
+                       «Shangrao, CN → Manzhouli → Moscow → Moscow, RU — …» → без лишнего «Moscow»
 -->
 <style>
   *{box-sizing:border-box}
@@ -383,7 +387,7 @@ const CTX = {
   api:    apiFromUrl || GAS_ENDPOINT
 };
 const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial', 'combo', 'ru-border', 'cn-border',
-  'sent', 'refused', 'expired', 'not-started', 'not-started-one'];
+  'sent', 'refused', 'expired', 'not-started', 'not-started-one', 'nested-route'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
 
 /* Срез 17–18.12.2026: валюта одна — юань (ADR-046, пункт 1). */
@@ -554,7 +558,7 @@ function mockOfferStatus() {
   if (MOCK_MODE === 'sent') return 'Sent to client';
   if (MOCK_MODE === 'refused') return 'Refused';
   if (MOCK_MODE === 'expired') return 'Expired';
-  return ['approved', 'combo', 'ru-border', 'cn-border'].indexOf(MOCK_MODE) >= 0 ? 'Quotation is ready' : 'Draft';
+  return ['approved', 'combo', 'ru-border', 'cn-border', 'nested-route'].indexOf(MOCK_MODE) >= 0 ? 'Quotation is ready' : 'Draft';
 }
 function mockReply(action, extra) {
   if (MOCK_MODE === 'error') {
@@ -614,11 +618,11 @@ function buildMockLegs() {
     submittedAt: null, url: 'https://trasko-quotes.example/ru-leg.html?legToken=mock-ru-token', fields: Object.assign(emptyFields(), ruCommon) };
 
   /* Моки продажных статусов (ADR-104): ноги уже приняты — Done, как у approved. */
-  const allDone = ['approved', 'sent', 'refused', 'expired'].indexOf(MOCK_MODE) >= 0;
+  const allDone = ['approved', 'sent', 'refused', 'expired', 'nested-route'].indexOf(MOCK_MODE) >= 0;
   /* Моки «ноги ещё не начаты» (ADR-106, F1-45): обе или только китайская. */
   if (MOCK_MODE === 'not-started') { cn.status = 'Not started'; ru.status = 'Not started'; }
   if (MOCK_MODE === 'not-started-one') cn.status = 'Not started';
-  if (['submitted', 'approved', 'partial', 'sent', 'refused', 'expired'].indexOf(MOCK_MODE) >= 0) {
+  if (['submitted', 'approved', 'partial', 'sent', 'refused', 'expired', 'nested-route'].indexOf(MOCK_MODE) >= 0) {
     cn.status = allDone ? 'Done' : 'Submitted';
     cn.version = allDone ? 2 : 1;
     cn.submittedAt = allDone ? '2026-12-10T06:20:00.000Z' : '2026-12-09T09:12:00.000Z';
@@ -647,6 +651,14 @@ function buildMockLegs() {
         'Cargo insurance', 'Charges related to Customs inspection procedures'],
       comment: 'Guarantee is billed on top, 0.1% of cargo value.'
     });
+  }
+  /* ADR-110 (F1-50): вложенный дубль точки — как в живом ORD-2805 (Customs Point + Destination). */
+  if (MOCK_MODE === 'nested-route') {
+    cn.fields.origin = 'Shangrao, CN';
+    cn.fields.destination = 'Manzhouli';
+    ru.fields.origin = 'Manzhouli';
+    ru.fields.customsPoint = 'Moscow';
+    ru.fields.destination = 'Moscow, RU — consignee warehouse (TSW 5)';
   }
   return [cn, ru];
 }
@@ -1115,9 +1127,15 @@ function stackableTxt(v) {
   return s;
 }
 
-/* Полный маршрут для клиента (ADR-061):
+/* Полный маршрут для клиента (ADR-061, ADR-110, F1-50):
    origin CN-ноги → граница (destination CN / origin RU, без дублей) → Customs Clearance RU-ноги → destination RU-ноги.
-   Пустые куски пропускаем, соседние повторы схлопываем. */
+   Пустые куски пропускаем. Соседние точки — одна местность, если одна — начало другой по границе слова
+   («Moscow» и «Moscow, RU — …»): оставляем более полную (длинную). Точное совпадение — пропуск. */
+function samePlaceHead(short, full) {
+  if (!short || !full || full.length <= short.length || !full.startsWith(short)) return false;
+  const ch = full.charAt(short.length);
+  return ch === ',' || ch === ' ';
+}
 function clientRouteTxt() {
   const cn = cnLeg(), ru = ruLeg();
   const cf = (cn && cn.fields) || {};
@@ -1132,7 +1150,13 @@ function clientRouteTxt() {
   parts.forEach(v => {
     const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
     if (!s) return;
-    if (out.length && out[out.length - 1].toLowerCase() === s.toLowerCase()) return;
+    if (out.length) {
+      const prev = out[out.length - 1];
+      const a = prev.toLowerCase(), b = s.toLowerCase();
+      if (a === b) return;
+      if (samePlaceHead(a, b)) { out[out.length - 1] = s; return; }   /* новая точка полнее — заменяем */
+      if (samePlaceHead(b, a)) return;                                 /* прежняя полнее — пропускаем */
+    }
     out.push(s);
   });
   return out.join(' → ');
