@@ -31,6 +31,10 @@
   в этом же блоке — на виду. То же в Copy the offer → Table / Text.
   Ногу узнаём по режимам: они есть и все равны Border service. У CN-ноги v1 в режимах есть
   In China delivery — она показывается как раньше. Остальные ноги не тронуты.
+  С 24.12.2026 (ADR-104, F1-42): вернули продажные статусы оффера: Sent to client, Approved,
+  Refused, Expired. Refused — тревожный цвет (warn), как Rejected и Expired. Sent to client
+  и Approved — зелёные (ok). Copy the offer есть у готовых: Quotation is ready, Sent to client,
+  Approved. У Refused и Expired его нет.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -52,6 +56,9 @@
     ?mock=ru-border    одна нога «граница + FTL» (v4), Done, китайской части нет (ADR-081)
     ?mock=cn-border    CN-нога «только граница» (v3: Border service) + RU-нога FTL, Done (ADR-083):
                        у CN-ноги нет секции Delivery — только Border service, срок ставки в блоке границы
+    ?mock=sent        обе ноги Done, статус оффера «Sent to client» (ADR-104): зелёный, Copy the offer есть
+    ?mock=refused     обе ноги Done, статус оффера «Refused» (ADR-104): тревожный, Copy the offer нет
+    ?mock=expired     обе ноги Done, статус оффера «Expired» (ADR-104): тревожный, Copy the offer нет
 -->
 <style>
   *{box-sizing:border-box}
@@ -348,7 +355,8 @@ const CTX = {
   mock:   (Q.get('mock') || '').trim(),
   api:    apiFromUrl || GAS_ENDPOINT
 };
-const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial', 'combo', 'ru-border', 'cn-border'];
+const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial', 'combo', 'ru-border', 'cn-border',
+  'sent', 'refused', 'expired'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
 
 /* Срез 17–18.12.2026: валюта одна — юань (ADR-046, пункт 1). */
@@ -416,9 +424,11 @@ function daysLeft(iso) {
 }
 function statusCls(s) {
   if (!s) return 'status';
-  /* ADR-088: Quotation is ready — зелёный; старые Approved и продажные — тоже зелёные (страховка) */
+  /* ADR-088: Quotation is ready — зелёный; старые Approved и продажные — тоже зелёные (страховка).
+     ADR-104: Sent to client и Approved — зелёные. */
   if (/approved|confirmed|подтвержд|ready|done|handed|sent|released|sales review|selected/i.test(s)) return 'status ok';
-  if (/waiting|returned|draft|expired|rejected/i.test(s)) return 'status warn';
+  /* ADR-104: Refused — тревожный, как expired и rejected. */
+  if (/waiting|returned|draft|expired|rejected|refused/i.test(s)) return 'status warn';
   return 'status';
 }
 /* ADR-088 (F1-38): готовый оффер = Status = Quotation is ready. Его ставит сервер сам, пульт только читает.
@@ -505,7 +515,11 @@ function mockOfferBorder() {
   return 'Alashankou';
 }
 function mockOfferStatus() {
-  /* ADR-088: у оффера два статуса — Draft и Quotation is ready. */
+  /* ADR-088: у оффера два статуса — Draft и Quotation is ready.
+     ADR-104: продажные статусы Sent to client, Approved, Refused, Expired (моки sent/refused/expired). */
+  if (MOCK_MODE === 'sent') return 'Sent to client';
+  if (MOCK_MODE === 'refused') return 'Refused';
+  if (MOCK_MODE === 'expired') return 'Expired';
   return ['approved', 'combo', 'ru-border', 'cn-border'].indexOf(MOCK_MODE) >= 0 ? 'Quotation is ready' : 'Draft';
 }
 function mockReply(action, extra) {
@@ -565,10 +579,12 @@ function buildMockLegs() {
     mode: ['Road - FTL'], status: 'In progress', version: 0,
     submittedAt: null, url: 'https://trasko-quotes.example/ru-leg.html?legToken=mock-ru-token', fields: Object.assign(emptyFields(), ruCommon) };
 
-  if (['submitted', 'approved', 'partial'].indexOf(MOCK_MODE) >= 0) {
-    cn.status = MOCK_MODE === 'approved' ? 'Done' : 'Submitted';
-    cn.version = MOCK_MODE === 'approved' ? 2 : 1;
-    cn.submittedAt = MOCK_MODE === 'approved' ? '2026-12-10T06:20:00.000Z' : '2026-12-09T09:12:00.000Z';
+  /* Моки продажных статусов (ADR-104): ноги уже приняты — Done, как у approved. */
+  const allDone = ['approved', 'sent', 'refused', 'expired'].indexOf(MOCK_MODE) >= 0;
+  if (['submitted', 'approved', 'partial', 'sent', 'refused', 'expired'].indexOf(MOCK_MODE) >= 0) {
+    cn.status = allDone ? 'Done' : 'Submitted';
+    cn.version = allDone ? 2 : 1;
+    cn.submittedAt = allDone ? '2026-12-10T06:20:00.000Z' : '2026-12-09T09:12:00.000Z';
     cn.fields = Object.assign(cn.fields, {
       estimatedTtLow: 5, estimatedTtHigh: 7, rateValidUntil: '2026-12-30',
       selectedAgent: 'Ningbo Trans', borderAgent: 'Sinotrans Border', fapiaoTransport: '9%', fapiaoClearance: '6%',
@@ -580,9 +596,9 @@ function buildMockLegs() {
       comment: 'Rate holds if the cargo is ready at the warehouse by 12 Dec.'
     });
     const ruSubmitted = MOCK_MODE !== 'partial';
-    ru.status = MOCK_MODE === 'approved' ? 'Done' : (ruSubmitted ? 'Submitted' : 'In progress');
-    ru.version = MOCK_MODE === 'approved' ? 2 : (ruSubmitted ? 1 : 0);
-    ru.submittedAt = MOCK_MODE === 'approved' ? '2026-12-10T06:20:00.000Z' : (ruSubmitted ? '2026-12-09T14:03:00.000Z' : null);
+    ru.status = allDone ? 'Done' : (ruSubmitted ? 'Submitted' : 'In progress');
+    ru.version = allDone ? 2 : (ruSubmitted ? 1 : 0);
+    ru.submittedAt = allDone ? '2026-12-10T06:20:00.000Z' : (ruSubmitted ? '2026-12-09T14:03:00.000Z' : null);
     if (ruSubmitted) ru.fields = Object.assign(ru.fields, {
       customsPoint: 'Chelyabinsk', estimatedTtLow: 10, estimatedTtHigh: 14,
       rateValidUntil: '2026-12-20', freeTimeChina: 2, freeTimeCustoms: 3, freeTimeUnloading: 2,
