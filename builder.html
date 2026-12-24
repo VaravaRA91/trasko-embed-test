@@ -16,8 +16,8 @@
 
   Экран (вариант C — «Один экран»; выбран владельцем 18.12.2026):
     1. Шапка заявки: номер, название, точки, стоимость груза, Refresh.
-    2. Блок Offers (ADR-068, F1-26): пилюли-фильтр All · Created · In work · Approved · Cancelled
-       с числами, ниже один список. Карточка одна на все группы: цветная полоса слева
+    2. Блок Offers (ADR-108, вместо пилюль ADR-068): один список всех офферов заявки,
+       без фильтра по статусам. Карточка одна на все группы: цветная полоса слева
        (серая — Created, синяя — In work, зелёная — Approved, красная — Cancelled).
        ADR-088 (F1-39): статус оффера для группы «Approved» — `Quotation is ready`
        (старое `Approved` и старые продажные — страховка); статус ноги `Done` — как принятая
@@ -120,19 +120,11 @@
   .rbtn:active{transform:scale(.97)}
   .empty{font-size:12.5px;color:#9b9a97;padding:8px 0}
 
-  /* блок Offers (ADR-068): пилюли-фильтр + одна компактная карточка на все группы */
+  /* блок Offers (ADR-108): один список карточек, все офферы заявки, без пилюль-фильтра */
   .panel{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:12px;overflow:hidden}
   .panel-h{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line)}
   .panel-h h2{font-size:11px;font-weight:700;margin:0;color:var(--brand);text-transform:uppercase;letter-spacing:.05em}
   .panel-h .cnt{font-size:10px;background:var(--brand-soft);color:var(--brand);border-radius:10px;padding:0 6px}
-  .ofilters{display:flex;gap:5px;flex-wrap:wrap;padding:7px 12px;border-bottom:1px solid var(--line);background:#fff}
-  .of{border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 9px;font:inherit;font-size:11px;
-    font-weight:600;color:#4b5563;cursor:pointer;
-    transition:background-color .18s ease,color .18s ease,border-color .18s ease,transform .1s ease}
-  .of:hover{border-color:#b9c7dd}
-  .of:active{transform:scale(.98)}
-  .of.on{background:var(--brand);border-color:var(--brand);color:#fff}
-  .of .num{font-weight:500;opacity:.75;margin-left:3px}
   /* F1-36: строка списка в одну линию, ровные колонки: услуги · точка · ноги · статус · ссылка */
   .oc{display:grid;grid-template-columns:minmax(0,1fr) 112px 236px 116px 92px;align-items:center;column-gap:6px;
     padding:6px 12px 6px 10px;border-bottom:1px solid #f0f0ee;
@@ -470,8 +462,7 @@ const ST = {
   mode: 'FTL',
   lastMode: '',
   selVariant: null,
-  fresh: [],
-  offerFilter: 'all'
+  fresh: []
 };
 
 /* Режимы: пока в контракте только FTL (ADR-014). */
@@ -1083,7 +1074,7 @@ function renderAll() {
   renderModeBody();
 }
 
-/* ── блок Offers (ADR-068): пилюли-фильтр + один список карточек ── */
+/* ── блок Offers (ADR-108): один список карточек, все офферы заявки ── */
 /* F1-36 (уточнение ADR-068 22.12.2026): подстрочника нет, строка в одну линию.
    Колонка 1 — бейджи услуг: ADR-085, бейдж на каждое значение serviceType. */
 function offerServiceHTML(o) {
@@ -1120,28 +1111,13 @@ function offerCardHTML(o) {
 
 function renderOffers() {
   const el = $('offers'); if (!el) return;
-  const counts = { created:0, work:0, approved:0, cancelled:0 };
-  ST.offers.forEach(o => { counts[offerGroup(o)]++; });
   const total = ST.offers.length;
-  const tabs = [
-    { id:'all', label:'All', n: total },
-    { id:'created', label:'Created', n: counts.created },
-    { id:'work', label:'In work', n: counts.work },
-    { id:'approved', label:'Approved', n: counts.approved },
-    { id:'cancelled', label:'Cancelled', n: counts.cancelled }
-  ];
-  if (!tabs.some(t => t.id === ST.offerFilter)) ST.offerFilter = 'all';
-  const filters = tabs.map(t =>
-    '<button class="of' + (ST.offerFilter === t.id ? ' on' : '') + '" data-filter="' + t.id + '">' +
-      t.label + '<span class="num">' + t.n + '</span></button>').join('');
-  const list = ST.offerFilter === 'all' ? ST.offers : ST.offers.filter(o => offerGroup(o) === ST.offerFilter);
-  const body = list.length
-    ? list.map(offerCardHTML).join('')
-    : (total ? '<div class="oempty">Nothing in this group yet.</div>' : '<div class="oempty">No offers yet.</div>');
+  const body = total
+    ? ST.offers.map(offerCardHTML).join('')
+    : '<div class="oempty">No offers yet.</div>';
   el.innerHTML =
     '<div class="panel">' +
       '<div class="panel-h"><h2>Offers</h2><span class="cnt">' + total + '</span></div>' +
-      '<div class="ofilters">' + filters + '</div>' +
       body +
     '</div>';
 }
@@ -1298,12 +1274,6 @@ function selectVariant(id) {
 }
 
 document.addEventListener('click', e => {
-  const fl = e.target.closest('.of');
-  if (fl) {
-    ST.offerFilter = fl.getAttribute('data-filter') || 'all';
-    renderOffers();
-    return;
-  }
   const p = e.target.closest('.pill');
   if (p) {
     ST.mode = p.getAttribute('data-mode');
