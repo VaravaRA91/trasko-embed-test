@@ -35,6 +35,9 @@
   Refused, Expired. Refused — тревожный цвет (warn), как Rejected и Expired. Sent to client
   и Approved — зелёные (ok). Copy the offer есть у готовых: Quotation is ready, Sent to client,
   Approved. У Refused и Expired его нет.
+  С 24.12.2026 (F1-44, уточнение к ADR-104): у продажных статусов (Sent to client, Approved,
+  Refused, Expired) подсказка короткая — «Offer status: <статус>.». Фразу «It becomes
+  Quotation is ready by itself…» пишем только у Draft: когда ноги ещё не все отправлены.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -855,11 +858,19 @@ async function reload() {
 /* ── статус оффера: только показ (ADR-071) ──
    Кнопки подтверждения нет: статус ставит сервер сам в конце Submit последней ноги.
    Пульт читает offer.state и пишет статус как он есть в базе. */
+/* Продажные статусы (ADR-104, F1-44): оффер уже у продаж или закрыт. Фразу «It becomes
+   Quotation is ready by itself…» про них не пишем — для них короткая подсказка. */
+const SALES_STATUSES = ['sent to client', 'approved', 'refused', 'expired',
+  'released to sales', 'sales review', 'selected by client'];
+function statusKey() {
+  return String((ST.offer && ST.offer.status) || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
 function statusMessage() {
   if (ST.loading) return 'Reading the offer…';
   if (ST.error) return 'The channel did not give the legs — see the text above.';
   const s = String((ST.offer && ST.offer.status) || '').trim();
   if (!s) return 'Offer status is empty. The server sets it after the last leg is submitted — press ↻ to re-read.';
+  if (SALES_STATUSES.indexOf(statusKey()) >= 0) return 'Offer status: ' + s + '.';
   if (isOfferReady()) {
     return 'Offer status: ' + s + ' · Request status: Quotation is ready. ' +
       'The server set it after the last leg was submitted — there is nothing to confirm here.';
