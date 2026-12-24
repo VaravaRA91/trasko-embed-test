@@ -41,6 +41,9 @@
   С 24.12.2026 (ADR-106, F1-45): карточка ноги в статусе Not started — серая (градиент,
   приглушённый текст, серая рамка), бейдж статуса на месте. Если ВСЕ ноги Not started —
   над карточками короткая подсказка, что оффер только создан и расчёт ещё не начат.
+  С 24.12.2026 (ADR-109, F1-47): в блоке Copy the offer — кнопка Short Offer рядом с Text.
+  Копирует простым текстом 6 строк: номер заявки, маршрут, Rate, Transit, Included,
+  Not included. Пустой список услуг — строку не пишем.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -1274,6 +1277,29 @@ function clientText() {
   return out.join('\n\n');
 }
 
+/* ADR-109 (F1-47): короткая выжимка оффера — 6 строк простым текстом.
+   Номер заявки, маршрут, ставка, срок, включено, не включено. Пустую строку не пишем. */
+function shortOfferText() {
+  const o = ST.offer || {};
+  const out = [];
+  const num = String(o.orderNumber || o.name || '').trim();
+  if (num) out.push(num);
+  const route = clientRouteTxt();
+  if (route) out.push(route);
+  if (totalCost() != null) out.push('Rate: ' + money(totalCost(), CURRENCY));
+  const tt = totalTransitTxt();
+  if (tt) out.push('Transit: ' + tt);
+  const inc = [], exc = [];
+  ST.legs.forEach(l => {
+    const f = l.fields || {};
+    (f.includedServices || []).forEach(s => { const v = svcLabel(s, f); if (v && inc.indexOf(v) < 0) inc.push(v); });
+    (f.excludedServices || []).forEach(s => { const v = svcLabel(s, f); if (v && exc.indexOf(v) < 0) exc.push(v); });
+  });
+  if (inc.length) out.push('Included: ' + inc.join('; '));
+  if (exc.length) out.push('Not included: ' + exc.join('; '));
+  return out.join('\n');
+}
+
 function clearCurrentSelection() {
   try { const sel = window.getSelection(); if (sel) sel.removeAllRanges(); } catch (e) {}
 }
@@ -1360,6 +1386,7 @@ function salesToolsHTML() {
       '<div class="tline">' +
         '<button class="btn primary" id="copyClientBtn">Table</button>' +
         '<button class="btn ghost" id="copyTextClientBtn">Text</button>' +
+        '<button class="btn ghost" id="copyShortBtn">Short Offer</button>' +
         '<button class="btn ghost" id="makeWordBtn" disabled ' +
           'title="Word — coming later (F5-9, ADR-079)">Word</button>' +
         '<button class="btn ghost" id="makeLetterBtn" disabled ' +
@@ -1385,6 +1412,10 @@ function bindSalesTools() {
   const b2 = $('copyTextClientBtn');
   if (b2) b2.onclick = () => {
     copyPlain(clientText(), ok => setCopyMsg(ok ? 'Copied text for client.' : 'Copy failed — select the page and copy manually.', !ok));
+  };
+  const b3 = $('copyShortBtn');
+  if (b3) b3.onclick = () => {
+    copyPlain(shortOfferText(), ok => setCopyMsg(ok ? 'Copied short offer.' : 'Copy failed — select the page and copy manually.', !ok));
   };
 }
 
