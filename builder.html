@@ -22,6 +22,8 @@
        ADR-088 (F1-39): статус оффера для группы «Approved» — `Quotation is ready`
        (старое `Approved` и старые продажные — страховка); статус ноги `Done` — как принятая
        (старое `Approved` — страховка).
+       ADR-104 (F1-43): продажные статусы оффера — `Sent to client` и `Approved` попадают в
+       группу «Approved», `Refused` и `Expired` — в группу «Cancelled».
        строка в одну линию (F1-36, уточнение ADR-068 22.12.2026): бейджи услуг → ключевая точка →
        чипсы ног → статус → Open pulpit ↗. Подстрочника (номер заказа · название оффера) нет.
        Колонки ровные: услуги · точка · ноги · статус · ссылка (сетка; на узком окне — перенос).
@@ -58,8 +60,8 @@
    prefers-reduced-motion выключает всё.
 
   Проверка без сервера:
-    ?mock=1         заявка ORD-2720 с четырьмя офферами; request.create работает на выдуманных данных
-                    и умеет allowRepeated (как сервер после F0-35)
+    ?mock=1         заявка ORD-2720 с восемью офферами (все группы и статусы ADR-104);
+                    request.create работает на выдуманных данных и умеет allowRepeated (как сервер после F0-35)
     ?mock=oldrepeat данные те же, но мок-сервер не понимает allowRepeated (как до F0-35):
                     на повтор всегда отвечает repeated: true
     ?mock=nocreate  данные те же, но request.create считается не подключённым — кнопка выключена
@@ -407,11 +409,13 @@ function legChipClass(s) {
   return 'ochip created';
 }
 /* Группы офферов по ADR-068. ADR-088: «апрув» — `Quotation is ready`
-   (старое `Approved` и старые продажные — страховка); всё остальное — «в работе». */
+   (старое `Approved` и старые продажные — страховка); всё остальное — «в работе».
+   ADR-104 (F1-43): `Refused` и `Expired` — «отменено» (рядом с `Rejected`);
+   `Sent to client` и `Approved` — «апрув». */
 function offerGroup(o) {
   const st = String((o && o.status) || '').toLowerCase();
-  if (/rejected|expired|cancel/.test(st)) return 'cancelled';
-  if (/quotation is ready|approved|released|sales|client|selected/.test(st)) return 'approved';
+  if (/rejected|refused|expired|cancel/.test(st)) return 'cancelled';
+  if (/quotation is ready|sent to client|approved|released|sales|client|selected/.test(st)) return 'approved';
   const anyStarted = ((o && o.legs) || []).some(l => !/^not started$|^$/i.test(String(l.status || '').trim()));
   if (/^draft$/.test(st) && !anyStarted) return 'created';
   return 'work';
@@ -615,6 +619,56 @@ function mockOffersInit() {
       border: 'Suifenhe',
       serviceType: ['Border service', 'Road - FTL'], variantKey: 'Suifenhe',
       url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-suifenhe&token=offer_demo4',
+      legs: [
+        { legType: 'CN Leg', status: 'Done', version: 1 },
+        { legType: 'RU Leg', status: 'Done', version: 1 }
+      ]
+    },
+    /* ADR-104 (F1-43): продажные статусы оффера — Sent to client / Approved в «апруве»,
+       Refused / Expired — в «отменено». */
+    {
+      offerPageId: 'mock-offer-tongjiang',
+      name: 'ORD-2720 · FTL via Tongjiang',
+      status: 'Sent to client',
+      border: 'Tongjiang',
+      serviceType: ['In China delivery', 'Border service', 'Road - FTL'], variantKey: 'Tongjiang',
+      url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-tongjiang&token=offer_demo5',
+      legs: [
+        { legType: 'CN Leg', status: 'Done', version: 1 },
+        { legType: 'RU Leg', status: 'Done', version: 1 }
+      ]
+    },
+    {
+      offerPageId: 'mock-offer-dongning',
+      name: 'ORD-2720 · FTL via Dongning',
+      status: 'Approved',
+      border: 'Dongning',
+      serviceType: ['In China delivery', 'Border service', 'Road - FTL'], variantKey: 'Dongning',
+      url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-dongning&token=offer_demo6',
+      legs: [
+        { legType: 'CN Leg', status: 'Done', version: 1 },
+        { legType: 'RU Leg', status: 'Done', version: 1 }
+      ]
+    },
+    {
+      offerPageId: 'mock-offer-heihe',
+      name: 'ORD-2720 · FTL via Heihe',
+      status: 'Refused',
+      border: 'Heihe',
+      serviceType: ['In China delivery', 'Border service', 'Road - FTL'], variantKey: 'Heihe',
+      url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-heihe&token=offer_demo7',
+      legs: [
+        { legType: 'CN Leg', status: 'Done', version: 1 },
+        { legType: 'RU Leg', status: 'Done', version: 1 }
+      ]
+    },
+    {
+      offerPageId: 'mock-offer-baktu',
+      name: 'ORD-2720 · FTL via Baktu',
+      status: 'Expired',
+      border: 'Baktu',
+      serviceType: ['Border service', 'Road - FTL'], variantKey: 'Baktu',
+      url: 'https://varavara91.github.io/trasko-embed-test/offer.html?pageId=mock-offer-baktu&token=offer_demo8',
       legs: [
         { legType: 'CN Leg', status: 'Done', version: 1 },
         { legType: 'RU Leg', status: 'Done', version: 1 }
