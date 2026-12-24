@@ -44,9 +44,12 @@
   С 24.12.2026 (ADR-109, F1-47): в блоке Copy the offer — кнопка Short Offer рядом с Text.
   Копирует простым текстом 6 строк: номер заявки, маршрут, Rate, Transit, Included,
   Not included. Пустой список услуг — строку не пишем.
-  С 24.12.2026 (F1-48): таблица Copy the offer → Table в Word стала низкой: шрифт 10.5px,
-  поля ячеек 2px 6px, межстрочный 1.15, абзацы в ячейках без отступов (mso-para-margin:0),
-  услуги — одной строкой через « · » вместо списка <ul>/<li>. Ширина — как в F5-7 (в поля A4).
+  С 24.12.2026 (F1-48, F1-49): таблица Copy the offer → Table в Word — Word-HTML:
+  каждый абзац в ячейке — обычный <p> с margin:0, mso-para-margin-top/bottom:0, line-height:normal
+  (Word сам делает стиль NormalWeb и не добавляет свои 8 pt после абзаца); ячейки — без padding'ов
+  таблицы (cellspacing=0 cellpadding=0); шрифт 8pt (≈10.5px), поля ячейки 1px 5px; услуги — одной
+  строкой через « · »; короткие соседние строки склеены в одну («Offer no. · Offer date»,
+  «Transit · Rate valid until»). Ширина — как в F5-7 (в поля A4).
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -1185,50 +1188,78 @@ function clientSections() {
   return sections;
 }
 
-/* Таблица для Word: все стили внутри (зоны Word игнорирует CSS-классы).
-   Ширина — 100% листа, колонки в процентах (32% / 68%), проценты продублированы атрибутом width="…%":
-   так таблица вписывается в A4 и не уезжает за поля (F5-7, 21.12.2026).
-   Высота (F1-48, 24.12.2026): шрифт 10.5px, поля ячейки 2px 6px, межстрочный 1.15, у абзацев
-   в ячейках нулевые отступы (иначе Word добавляет свой отступ после каждого абзаца и таблица
-   раздувается); услуги — одной строкой через « · », без <ul>/<li>. */
+/* Таблица для Word (ADR-061, F5-7, F1-48, F1-49): все стили внутри — зоны Word чужие классы не понимает.
+   Ширина (F5-7): 100% листа, колонки 32% / 68% процентом и атрибутом width.
+   Высота (F1-49, 24.12.2026): каждый абзац в ячейке — обычный <p> с margin:0,
+   mso-para-margin-top/bottom:0 и line-height:normal (Word делает из него NormalWeb и не добавляет
+   свои 8 pt после абзаца). class=MsoNormal не ставим: Chrome при копировании режет <style>-блок,
+   и Word без него игнорирует отступы — строки вырастают. У таблицы cellspacing=0 cellpadding=0;
+   шрифт 8pt (≈10.5px), поля ячейки 1px 5px, услуги одной строкой через « · ».
+   Короткие соседние строки склеиваем в одну — таблица ниже (F1-49). */
 function clientTableHTML() {
   const sections = clientSections();
   const WRAP = 'word-wrap:break-word;overflow-wrap:break-word;word-break:break-word';
-  const PAR = 'margin:0;mso-para-margin-top:0;mso-para-margin-bottom:0;line-height:1.15';
-  const BASE = 'border:1px solid #d9d9d7;padding:2px 6px;vertical-align:top;line-height:1.15;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;';
-  const TD  = 'style="' + BASE + 'width:68%;' + WRAP + '"';
-  const TK  = 'style="' + BASE + 'width:32%;background:#fafafa;color:#4b5563;' + WRAP + '"';
-  const TN  = 'style="' + BASE + 'text-align:right;width:68%;' + WRAP + '"';
-  const TNT = 'style="' + BASE + 'font-size:11px;font-weight:700;text-align:right;width:68%;background:#eef2f8;color:#1f3864;' + WRAP + '"';
-  const TTK = 'style="' + BASE + 'width:32%;font-weight:700;background:#eef2f8;color:#1f3864;' + WRAP + '"';
-  const SEC = 'style="border:1px solid #d9d9d7;padding:3px 6px;background:#1f3864;color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1.15"';
-  const P = html => '<p style="' + PAR + '">' + html + '</p>';
+  /* В Word-HTML абзац — обычный <p> (без class): такой Word сам переводит в стиль NormalWeb
+     и слушает margin/mso-para-margin прямо в style. С class=MsoNormal Word без <style>-блока
+     (его Chrome вырезает при копировании) отступы игнорирует — строки вырастают до 1 см (F1-49). */
+  const PAR = 'margin:0;mso-para-margin-top:0;mso-para-margin-bottom:0;line-height:normal;font-family:Arial,sans-serif;font-size:8pt';
+  const P = (html, extra) => '<p style="' + PAR + (extra ? ';' + extra : '') + '">' + html + '</p>';
+  const BASE = 'border:1px solid #d9d9d7;padding:1px 5px;vertical-align:top;line-height:normal;font-family:Arial,Helvetica,sans-serif;font-size:8pt;';
+  const TD  = " style='" + BASE + 'width:68%;' + WRAP + "'";
+  const TK  = " style='" + BASE + 'width:32%;background:#fafafa;color:#4b5563;' + WRAP + "'";
+  const TN  = " style='" + BASE + 'text-align:right;width:68%;' + WRAP + "'";
+  const TNT = " style='" + BASE + 'text-align:right;width:68%;background:#eef2f8;color:#1f3864;' + WRAP + "'";
+  const TTK = " style='" + BASE + 'width:32%;background:#eef2f8;color:#1f3864;' + WRAP + "'";
+  const SEC = " style='" + BASE + "padding:2px 5px;background:#1f3864;color:#ffffff;'";
+  const TOTAL = 'font-size:8.25pt;font-weight:700;color:#1f3864';
+  const SECP  = 'font-size:7.5pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#ffffff';
+  /* Короткие соседние строки склеиваем в одну (F1-49): «Offer no. · Offer date», «HS code · Places» и т. п. */
+  const SHORT_LABEL = { 'Offer no.': 1, 'Offer date': 1, 'Transit': 1, 'Rate valid until': 1, 'Valid until': 1,
+    'Incoterms': 1, 'HS code': 1, 'Places': 1, 'Gross weight': 1, 'Volume': 1, 'Stackable': 1 };
+  const valTxt = r => String(r[1] == null ? '' : r[1]).replace(/<[^>]+>/g, '').trim();
+  function mergeShortRows(rows) {
+    const out = [];
+    let i = 0;
+    while (i < rows.length) {
+      const a = rows[i], b = rows[i + 1];
+      if (a && b && !a[2] && !b[2] && a[0] && b[0] && SHORT_LABEL[a[0]] && SHORT_LABEL[b[0]]
+          && valTxt(a).length <= 22 && valTxt(b).length <= 22) {
+        out.push([a[0] + ' · ' + b[0], a[1] + ' · ' + b[1], false, 'L']);
+        i += 2;
+      } else { out.push(a); i += 1; }
+    }
+    return out;
+  }
   let body = '';
   sections.forEach(s => {
-    body += '<tr><td colspan="2" ' + SEC + '>' + esc(s.title) + '</td></tr>';
+    body += '<tr><td colspan="2"' + SEC + '>' + P(esc(s.title), SECP) + '</td></tr>';
     /* Услуги — одной компактной строкой через « · »: <ul>/<li> в Word дают строку на пункт
        и лишние отступы, таблица вырастает в разы (F1-48, 24.12.2026). */
     if (s.title === 'Included' || s.title === 'Not included') {
       const items = s.rows.map(r => (r[1] == null ? '' : r[1])).filter(Boolean).join(' · ');
-      body += '<tr><td colspan="2" ' + TD + '>' + P(items) + '</td></tr>';
+      body += '<tr><td colspan="2"' + TD + '>' + P(items) + '</td></tr>';
       return;
     }
-    s.rows.forEach(r => {
+    mergeShortRows(s.rows).forEach(r => {
       const label = r[0] == null ? '' : r[0];
       const isTotal = !!r[2];
       const val = r[1] == null ? '' : r[1];
       /* у строки border × машины внутри уже стоит <b>…</b> — снимаем его и жирним строку один раз */
       const htmlVal = isTotal ? '<b>' + val.replace(/<\/?b>/gi, '') + '</b>' : val;
+      const pVal = P(htmlVal, isTotal ? TOTAL : '');
+      const pLbl = P(esc(label), isTotal ? TOTAL : '');
       if (!label) {
-        body += '<tr><td colspan="2" ' + TD + '>' + P(htmlVal) + '</td></tr>';
-      } else if (r[0] === 'Route' || r[0] === 'Trucks' || r[0] === 'Free time' || r[0] === 'Detention' || r[0] === 'Offer' || r[0] === 'Option' || r[0] === 'Offer no.' || r[0] === 'Offer date' || r[0] === 'Gateway / Border' || r[0] === 'Valid until' || r[0] === 'Rate valid until' || r[0] === 'Transit' || r[0] === 'Incoterms' || r[0] === 'Cargo' || r[0] === 'HS code' || r[0] === 'Places' || r[0] === 'Gross weight' || r[0] === 'Volume') {
-        body += '<tr><td width="32%" ' + (isTotal ? TTK : TK) + '>' + P(esc(label)) + '</td><td width="68%" ' + TD + '>' + P(htmlVal) + '</td></tr>';
+        body += '<tr><td colspan="2"' + TD + '>' + pVal + '</td></tr>';
+      } else if (r[3] === 'L' || r[0] === 'Route' || r[0] === 'Trucks' || r[0] === 'Free time' || r[0] === 'Detention' || r[0] === 'Offer' || r[0] === 'Option' || r[0] === 'Offer no.' || r[0] === 'Offer date' || r[0] === 'Gateway / Border' || r[0] === 'Valid until' || r[0] === 'Rate valid until' || r[0] === 'Transit' || r[0] === 'Incoterms' || r[0] === 'Cargo' || r[0] === 'HS code' || r[0] === 'Places' || r[0] === 'Gross weight' || r[0] === 'Volume') {
+        body += '<tr><td width="32%"' + (isTotal ? TTK : TK) + '>' + pLbl + '</td><td width="68%"' + TD + '>' + pVal + '</td></tr>';
       } else {
-        body += '<tr><td width="32%" ' + (isTotal ? TTK : TK) + '>' + P(esc(label)) + '</td><td width="68%" ' + (isTotal ? TNT : TN) + '>' + P(htmlVal) + '</td></tr>';
+        body += '<tr><td width="32%"' + (isTotal ? TTK : TK) + '>' + pLbl + '</td><td width="68%"' + (isTotal ? TNT : TN) + '>' + pVal + '</td></tr>';
       }
     });
   });
-  return '<table cellspacing="0" cellpadding="0" width="100%" style="border-collapse:collapse;width:100%;table-layout:fixed">' + body + '</table>';
+  return '<table cellspacing="0" cellpadding="0" width="100%" ' +
+    "style='border-collapse:collapse;width:100%;table-layout:fixed'>" +
+    body + '</table>';
 }
 
 /* см. ADR-061 */
