@@ -38,6 +38,9 @@
   С 24.12.2026 (F1-44, уточнение к ADR-104): у продажных статусов (Sent to client, Approved,
   Refused, Expired) подсказка короткая — «Offer status: <статус>.». Фразу «It becomes
   Quotation is ready by itself…» пишем только у Draft: когда ноги ещё не все отправлены.
+  С 24.12.2026 (ADR-106, F1-45): карточка ноги в статусе Not started — серая (градиент,
+  приглушённый текст, серая рамка), бейдж статуса на месте. Если ВСЕ ноги Not started —
+  над карточками короткая подсказка, что оффер только создан и расчёт ещё не начат.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -62,6 +65,8 @@
     ?mock=sent        обе ноги Done, статус оффера «Sent to client» (ADR-104): зелёный, Copy the offer есть
     ?mock=refused     обе ноги Done, статус оффера «Refused» (ADR-104): тревожный, Copy the offer нет
     ?mock=expired     обе ноги Done, статус оффера «Expired» (ADR-104): тревожный, Copy the offer нет
+    ?mock=not-started обе ноги Not started, статус оффера Draft (ADR-106): серые карточки и подсказка сверху
+    ?mock=not-started-one CN Not started (серая карточка), RU In progress (обычная); подсказки нет
 -->
 <style>
   *{box-sizing:border-box}
@@ -133,6 +138,16 @@
     transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
   .leg:hover{transform:translateY(-1px);box-shadow:0 2px 8px rgba(31,56,100,.07)}
   .leg.appr{border-color:#cfe6d8}
+  /* ADR-106 (F1-45): нога ещё не начата — серая карточка, чтобы сразу видеть, что расчёта нет */
+  .leg.notstarted{border-color:#d1d5db;background:linear-gradient(180deg,#f3f4f6,#e5e7eb)}
+  .leg.notstarted .head{background:linear-gradient(180deg,#f3f4f6,#e9ebee);border-bottom-color:#d1d5db}
+  .leg.notstarted .ttl{color:#6b7280}
+  .leg.notstarted .sub,.leg.notstarted .legmeta{color:#8a919b}
+  .leg.notstarted .in{color:#6b7280}
+  .leg.notstarted .bordline{color:#6b7280}
+  .leg.notstarted .bordline b{color:#4b5563}
+  .leg.notstarted table.doc tr.total td{background:#e6e8eb;color:#6b7280}
+  .hintline{margin:0 0 12px;font-size:12.5px;color:#6b7280}
   .leg .head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
     padding:13px 16px 11px;border-bottom:1px solid var(--line);background:#f7f9fc}
   .leg.appr .head{background:#f3faf5}
@@ -359,7 +374,7 @@ const CTX = {
   api:    apiFromUrl || GAS_ENDPOINT
 };
 const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial', 'combo', 'ru-border', 'cn-border',
-  'sent', 'refused', 'expired'];
+  'sent', 'refused', 'expired', 'not-started', 'not-started-one'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
 
 /* Срез 17–18.12.2026: валюта одна — юань (ADR-046, пункт 1). */
@@ -444,6 +459,13 @@ function isOfferReady() {
 /* Принятая нога (ADR-088): статус Done; старое Approved понимаем как страховку. */
 function isLegDone(s) {
   return /^(done|approved)$/i.test(String(s || '').trim());
+}
+/* Нога ещё не начата (ADR-106, F1-45): логист ещё не взял её в работу. */
+function isLegNotStarted(s) {
+  return /^not started$/i.test(String(s || '').trim());
+}
+function allLegsNotStarted() {
+  return ST.legs.length > 0 && ST.legs.every(l => isLegNotStarted(l.status));
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -584,6 +606,9 @@ function buildMockLegs() {
 
   /* Моки продажных статусов (ADR-104): ноги уже приняты — Done, как у approved. */
   const allDone = ['approved', 'sent', 'refused', 'expired'].indexOf(MOCK_MODE) >= 0;
+  /* Моки «ноги ещё не начаты» (ADR-106, F1-45): обе или только китайская. */
+  if (MOCK_MODE === 'not-started') { cn.status = 'Not started'; ru.status = 'Not started'; }
+  if (MOCK_MODE === 'not-started-one') cn.status = 'Not started';
   if (['submitted', 'approved', 'partial', 'sent', 'refused', 'expired'].indexOf(MOCK_MODE) >= 0) {
     cn.status = allDone ? 'Done' : 'Submitted';
     cn.version = allDone ? 2 : 1;
@@ -1386,7 +1411,12 @@ function legsBody() {
   if (ST.loading) return loadingBlock();
   if (ST.error) return errorBlock(ST.error);
   if (!ST.legs.length) return emptyBlock() + salesToolsHTML();
-  return costSummary() + borderMismatchHTML() + ST.legs.map(legCard).join('') + salesToolsHTML();
+  return costSummary() + borderMismatchHTML() + notStartedHintHTML() + ST.legs.map(legCard).join('') + salesToolsHTML();
+}
+/* ADR-106 (F1-45): все ноги ещё не начаты — короткая подсказка над карточками. */
+function notStartedHintHTML() {
+  if (!allLegsNotStarted()) return '';
+  return '<div class="hintline">The offer has just been created — the legs are not started yet.</div>';
 }
 /* расхождение границ — видно до таблицы итогов, потому что оно ломает сам итог */
 function borderMismatchHTML() {
@@ -1452,12 +1482,13 @@ function errorBlock(err) {
 function legCard(leg) {
   const f = leg.fields || {};
   const appr = isLegDone(leg.status);
+  const notStarted = isLegNotStarted(leg.status);
   const chipCls = appr ? 'chip app' : (leg.status ? 'chip st' : 'chip none');
   const blocks = blocksFor(leg).map(b => rowsToTable(b.title, b.rows)).join('');
   const svc = svcBox(f);
   const comment = f.comment ? '<div class="note">Logist comment: ' + esc(f.comment) + '</div>' : '';
 
-  return '<div class="leg' + (appr ? ' appr' : '') + '">' +
+  return '<div class="leg' + (appr ? ' appr' : '') + (notStarted ? ' notstarted' : '') + '">' +
     '<div class="head">' +
       '<div><div class="ttl">' + esc(leg.name || leg.legType || 'Leg') + '</div>' +
         '<div class="sub">' + esc((leg.legType || 'no type') + ((leg.mode && leg.mode.length) ? ' · ' + leg.mode.join(' · ') : '')) + '</div></div>' +
