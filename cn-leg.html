@@ -163,14 +163,6 @@
   .backoffer:hover{background:var(--brand-soft);border-color:#b8c9e2}
   .backoffer:active{transform:scale(.98)}
 
-  /* карточка груза из заявки — только чтение (ADR-076) */
-  .cargo{border:1px solid #e6ecf4;background:#f8fafd;border-radius:6px;padding:10px 12px;margin:0 0 14px}
-  .cargo .ct{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--brand);font-weight:700;margin-bottom:7px}
-  .cargo .ct .ro{font-weight:400;letter-spacing:0;text-transform:none;color:#9b9a97;margin-left:6px}
-  .cargo-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
-  .cargo .ck{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:#7b8494;margin-bottom:1px}
-  .cargo .cv{font-size:12.5px;color:var(--ink);word-break:break-word}
-  @media(max-width:620px){ .cargo-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 
   /* тост: fade + slide 0.22s */
   .toast{position:fixed;left:50%;bottom:66px;transform:translateX(-50%) translateY(16px);opacity:0;
@@ -266,6 +258,8 @@
 <script>
 /* v13 · 22.12.2026 · карточка груза из заявки, только чтение (ADR-076, F2-2):
    данные берутся из ответа leg → context.cargo, в payload не входят и в базу не пишутся.
+   24.12.2026 · ADR-101 (F2-18): показ карточки груза убран — он дублировал карточку ноги.
+   context.cargo по-прежнему приходит от GAS, но оболочка его не показывает.
    Основа — v12 (11.12.2026): черновик привязан к ноге, а не к типу ноги (ADR-044),
    18.12.2026 — единые анимации, точечные обновления, ссылка «← Back to offer» (offerUrl). */
 
@@ -428,34 +422,6 @@ const todayISO=()=>{ const d=new Date(); const m=String(d.getMonth()+1).padStart
 const validPast=()=>!!S.valid && String(S.valid).slice(0,10) < todayISO();
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-/* ─────────── карточка груза из заявки (ADR-076, только чтение) ─────────── */
-function cargoData(){ return (CTX && CTX.cargo && typeof CTX.cargo==='object') ? CTX.cargo : null; }
-function cargoVal(v){
-  if(v===null||v===undefined||v==='') return '—';
-  if(v===true) return 'Yes';
-  if(v===false) return 'No';
-  if(typeof v==='number' && isFinite(v)) return fmt(v);
-  return esc(v);
-}
-function cargoHTML(){
-  const c=cargoData(); if(!c) return '';
-  const w=c.weight, vol=c.volume;
-  const wTxt=(w===null||w===undefined||w==='')?'—':(typeof w==='number'&&isFinite(w)?fmt(w)+' kg':esc(w));
-  const vTxt=(vol===null||vol===undefined||vol==='')?'—':(typeof vol==='number'&&isFinite(vol)?fmt(vol)+' m³':esc(vol));
-  const req=CTX.requestNumber?' · '+esc(CTX.requestNumber):'';
-  return '<div class="cargo" id="cargoCard"><div class="ct">Cargo from request'+req+'<span class="ro">read-only</span></div>'+
-    '<div class="cargo-grid">'+
-      '<div class="ck">Description</div><div class="cv">'+cargoVal(c.name!=null?c.name:c.description)+'</div>'+
-      '<div class="ck">Weight</div><div class="cv">'+wTxt+'</div>'+
-      '<div class="ck">Volume</div><div class="cv">'+vTxt+'</div>'+
-      '<div class="ck">Places</div><div class="cv">'+cargoVal(c.places)+'</div>'+
-      '<div class="ck">Package</div><div class="cv">'+cargoVal(c.package)+'</div>'+
-      '<div class="ck">HS code</div><div class="cv">'+cargoVal(c.hsCode)+'</div>'+
-      '<div class="ck">Incoterms</div><div class="cv">'+cargoVal(c.incoterms)+'</div>'+
-      '<div class="ck">Stackable</div><div class="cv">'+cargoVal(c.stackable)+'</div>'+
-    '</div></div>';
-}
-
 function totalTrucks(){ return S.mode==='ltl' ? 1 : S.trucks.reduce((a,t)=>a+ +t.qty,0); }
 function deliveryTotal(){ return S.mode==='ltl' ? (+S.ltlRate||0) : S.trucks.reduce((a,t)=>a + (+t.qty)*(+t.cost||0), 0); }
 function trucksText(){
@@ -502,7 +468,7 @@ function renderStepper(){
 
 /* ─────────── steps ─────────── */
 function stepRate(){
-  return cargoHTML()+'<h2>Route &amp; rates</h2><p class="lead">Agent, route, transit and the rate per truck. Currency is CNY.</p>'+
+  return '<h2>Route &amp; rates</h2><p class="lead">Agent, route, transit and the rate per truck. Currency is CNY.</p>'+
   '<div class="grid2">'+
     '<div class="f"><label class="req">From</label><input id="origin" placeholder="City"></div>'+
     '<div class="f"><label class="req">To</label><input id="dest" placeholder="Border crossing"><div class="chips" id="crossings"></div></div>'+
@@ -557,7 +523,7 @@ function stepBsvc(){
   return '<h2>Border services</h2><p class="lead">Decide every line — included or not included.</p><div id="svcBS"></div>';
 }
 function stepReview(){
-  return cargoHTML()+'<h2>Review &amp; submit</h2><p class="lead">This is what the offer will show. Submitting writes these values to the leg.</p>'+
+  return '<h2>Review &amp; submit</h2><p class="lead">This is what the offer will show. Submitting writes these values to the leg.</p>'+
     '<div id="preview"></div>';
 }
 
@@ -1088,7 +1054,6 @@ function renderRecorded(){
 
   let html='<div class="done-head"><div class="ico">✓</div><h2>'+esc(locked?'Leg accepted':'Leg submitted')+'</h2>'+
     '<p class="lead">Version '+esc(REM.version)+' · '+dmy(REM.submittedAt)+(p.origin&&p.destination?(' · '+esc(p.origin)+' → '+esc(p.destination)):'')+'</p></div>'+
-    cargoHTML()+
     '<table class="doc">'+
       '<tr class="sec"><td colspan="2">Route &amp; rates</td></tr>'+
       roRow('From',esc(p.origin||''))+roRow('To',esc(p.destination||''))+
