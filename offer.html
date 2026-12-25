@@ -52,6 +52,11 @@
   «Transit · Rate valid until»). Ширина — как в F5-7 (в поля A4).
   С 24.12.2026 (ADR-110, F1-50): в маршруте (clientRouteTxt — Table / Text / Short Offer) соседние
   точки-дубли с вложенностью схлопываются: «Moscow → Moscow, RU — склад» → «Moscow, RU — склад».
+  С 25.12.2026 (F1-51, ADR-087): у оффера переход — пара «китайская/соседняя» (Heihe/Blagoveshchensk),
+  а в ноге записана только китайская сторона (Heihe). Пульт считает это одним переходом: нога равна
+  паре целиком или любой её половине (до или после «/», без учёта регистра и пробелов) — расхождения
+  нет, жёлтой строки и пометки «the offer says» нет. Одиночный переход оффера сверяется как раньше.
+  Разные переходы у ног — красная строка; нога мимо пары — жёлтая строка.
 
   Адрес:
     <адрес пульта>?pageId=<id оффера>&token=<токен оффера>
@@ -80,6 +85,12 @@
     ?mock=not-started-one CN Not started (серая карточка), RU In progress (обычная); подсказки нет
     ?mock=nested-route обе ноги Done, маршрут с вложенным дублем точки (ADR-110, F1-50):
                        «Shangrao, CN → Manzhouli → Moscow → Moscow, RU — …» → без лишнего «Moscow»
+    ?mock=border-pair  обе ноги Done, оффер и ноги через пару Heihe/Blagoveshchensk, у ног записана
+                       китайская половина Heihe (F1-51): подсказок о расхождении нет
+    ?mock=border-off   обе ноги Done, оффер через пару Heihe/Blagoveshchensk, ноги через Manzhouli
+                       (F1-51): жёлтая строка над карточками и «the offer says» в карточках
+    ?mock=border-diff  обе ноги Done, оффер через пару Alashankou/Dostyk, CN-нога через Alashankou,
+                       RU-нога через Manzhouli (F1-51): красная строка про два разных перехода
 -->
 <style>
   *{box-sizing:border-box}
@@ -387,7 +398,8 @@ const CTX = {
   api:    apiFromUrl || GAS_ENDPOINT
 };
 const MOCK_MODES = ['1', 'submitted', 'approved', 'empty', 'error', 'partial', 'combo', 'ru-border', 'cn-border',
-  'sent', 'refused', 'expired', 'not-started', 'not-started-one', 'nested-route'];
+  'sent', 'refused', 'expired', 'not-started', 'not-started-one', 'nested-route',
+  'border-pair', 'border-off', 'border-diff'];
 const MOCK_MODE = CTX.mock ? (MOCK_MODES.indexOf(CTX.mock) >= 0 ? CTX.mock : '1') : '';
 
 /* Срез 17–18.12.2026: валюта одна — юань (ADR-046, пункт 1). */
@@ -430,8 +442,8 @@ const isNum = v => v != null && v !== '' && isFinite(+v);
 const fmt = n => isNum(n) ? (Math.round(+n * 100) / 100).toLocaleString('en-US').replace(/,/g, ' ') : '';
 const cur = c => c ? ' ' + esc(c) : '';
 const money = (v, c) => isNum(v) ? fmt(v) + cur(c) : '';
-/* Сравнение перехода: без регистра и лишних пробелов. Значение — одно название,
-   запятых и слэшей в нём больше нет, резать строку не надо */
+/* Сравнение перехода: без регистра и лишних пробелов. У оффера переход — пара «китайская/соседняя»
+   (ADR-087, F1-51), с ней сравнивает borderMatch ниже. */
 const bnorm = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase();
 const dmy = iso => {
   if (!iso) return '';
@@ -547,10 +559,16 @@ function mockCall(action, extra) {
   return new Promise(resolve => setTimeout(() => resolve(mockReply(action, extra)), 320));
 }
 /* Переход оффера в подставных данных: после создания ног он записан на оффер (ADR-039) */
+function mockOfferVia() {
+  if (MOCK_MODE === 'cn-border') return 'Suifenhe';
+  /* F1-51: офферы с парой переходов (ADR-087). */
+  if (MOCK_MODE === 'border-pair' || MOCK_MODE === 'border-off') return 'Heihe/Blagoveshchensk';
+  if (MOCK_MODE === 'border-diff') return 'Alashankou/Dostyk';
+  return 'Alashankou';
+}
 function mockOfferBorder() {
   if (MOCK_MODE === 'empty') return null;
-  if (MOCK_MODE === 'cn-border') return 'Suifenhe';
-  return 'Alashankou';
+  return mockOfferVia();
 }
 function mockOfferStatus() {
   /* ADR-088: у оффера два статуса — Draft и Quotation is ready.
@@ -558,7 +576,8 @@ function mockOfferStatus() {
   if (MOCK_MODE === 'sent') return 'Sent to client';
   if (MOCK_MODE === 'refused') return 'Refused';
   if (MOCK_MODE === 'expired') return 'Expired';
-  return ['approved', 'combo', 'ru-border', 'cn-border', 'nested-route'].indexOf(MOCK_MODE) >= 0 ? 'Quotation is ready' : 'Draft';
+  return ['approved', 'combo', 'ru-border', 'cn-border', 'nested-route',
+    'border-pair', 'border-off', 'border-diff'].indexOf(MOCK_MODE) >= 0 ? 'Quotation is ready' : 'Draft';
 }
 function mockReply(action, extra) {
   if (MOCK_MODE === 'error') {
@@ -571,7 +590,7 @@ function mockReply(action, extra) {
       readAt: new Date().toISOString(),
       offer: {
         pageId: '432ef6fb424c8119b709f45d4e24a2e8',
-        name: MOCK_MODE === 'cn-border' ? 'ORD-2626 · FTL via Suifenhe (TEST)' : 'ORD-2626 · FTL via Alashankou (TEST)',
+        name: 'ORD-2626 · FTL via ' + mockOfferVia() + ' (TEST)',
         orderNumber: 'ORD-2626',
         orderPageId: 'mock-order',
         status: mockOfferStatus(),
@@ -604,10 +623,17 @@ function buildMockLegs() {
   if (MOCK_MODE === 'empty') return [];
   if (MOCK_MODE === 'combo' || MOCK_MODE === 'ru-border') return buildSplitMockLegs();
   if (MOCK_MODE === 'cn-border') return buildBorderOnlyMockLegs();
-  const brd = MOCK.borderWritten || 'Alashankou';
-  const cnCommon = { origin: 'Shangrao', destination: brd, cost: 12000, qty: 2,
+  /* F1-51: переходы для моков с парой (ADR-087). border-pair — обе ноги через китайскую половину
+     Heihe; border-off — обе ноги мимо пары (Manzhouli); border-diff — ноги через разные переходы. */
+  const MOCK_BORDERS = {
+    'border-pair': ['Heihe', 'Heihe'],
+    'border-off':  ['Manzhouli', 'Manzhouli'],
+    'border-diff': ['Alashankou', 'Manzhouli']
+  };
+  const mb = MOCK_BORDERS[MOCK_MODE] || [MOCK.borderWritten || 'Alashankou', MOCK.borderWritten || 'Alashankou'];
+  const cnCommon = { origin: 'Shangrao', destination: mb[0], cost: 12000, qty: 2,
                      vehicleTypes: ['13.7 m'], vehicles: '2×13.7 m' };
-  const ruCommon = { origin: brd, destination: 'Malmyzh', cost: 390000, qty: 3,
+  const ruCommon = { origin: mb[1], destination: 'Malmyzh', cost: 390000, qty: 3,
                      vehicleTypes: ['16.5 m'], vehicles: '3×16.5 m' };
 
   const cn = { legType: 'CN Leg', pageId: 'mock-cn', name: 'ORD-2626 · CN leg',
@@ -618,11 +644,13 @@ function buildMockLegs() {
     submittedAt: null, url: 'https://trasko-quotes.example/ru-leg.html?legToken=mock-ru-token', fields: Object.assign(emptyFields(), ruCommon) };
 
   /* Моки продажных статусов (ADR-104): ноги уже приняты — Done, как у approved. */
-  const allDone = ['approved', 'sent', 'refused', 'expired', 'nested-route'].indexOf(MOCK_MODE) >= 0;
+  const allDone = ['approved', 'sent', 'refused', 'expired', 'nested-route',
+    'border-pair', 'border-off', 'border-diff'].indexOf(MOCK_MODE) >= 0;
   /* Моки «ноги ещё не начаты» (ADR-106, F1-45): обе или только китайская. */
   if (MOCK_MODE === 'not-started') { cn.status = 'Not started'; ru.status = 'Not started'; }
   if (MOCK_MODE === 'not-started-one') cn.status = 'Not started';
-  if (['submitted', 'approved', 'partial', 'sent', 'refused', 'expired', 'nested-route'].indexOf(MOCK_MODE) >= 0) {
+  if (['submitted', 'approved', 'partial', 'sent', 'refused', 'expired', 'nested-route',
+       'border-pair', 'border-off', 'border-diff'].indexOf(MOCK_MODE) >= 0) {
     cn.status = allDone ? 'Done' : 'Submitted';
     cn.version = allDone ? 2 : 1;
     cn.submittedAt = allDone ? '2026-12-10T06:20:00.000Z' : '2026-12-09T09:12:00.000Z';
@@ -810,6 +838,18 @@ function legBorder(leg) {
   if (leg && leg.legType === 'RU Leg') return isComboLeg(leg) ? '' : String(f.origin || '');
   if (leg && leg.legType === 'CN Leg') return String(f.destination || '');
   return String(f.destination || f.origin || '');
+}
+/* Один ли это переход (ADR-087, F1-51): у оффера написана пара «китайская/соседняя»
+   (Heihe/Blagoveshchensk), а в ноге — только китайская сторона (Heihe). Это один переход:
+   нога равна паре целиком или любой её половине — до или после «/». Регистр и лишние
+   пробелы (в том числе вокруг «/») не важны. Пустое значение — не расхождение. */
+function borderMatch(legValue, offerValue) {
+  const norm = v => bnorm(v).replace(/\s*\/\s*/g, '/');
+  const a = norm(legValue), b = norm(offerValue);
+  if (!a || !b) return true;
+  if (a === b) return true;
+  const halves = b.split('/').filter(Boolean);
+  return halves.length > 1 && halves.indexOf(a) >= 0;
 }
 
 /* Сводка стоимости (process.md, шаг 8, ADR-050, ADR-081):
@@ -1521,7 +1561,7 @@ function borderMismatchHTML() {
     return '<div class="flag bad">CN leg ends at <b>' + esc(a) + '</b>, RU leg starts at <b>' + esc(b) +
       '</b>: these are two different borders, so the total below is not one route.</div>';
   }
-  const off = [a, b].filter(v => v && ob && bnorm(v) !== bnorm(ob));
+  const off = [a, b].filter(v => v && ob && !borderMatch(v, ob));
   if (off.length) {
     return '<div class="flag warn">A leg was counted through <b>' + esc(off[0]) + '</b>, but the offer border is <b>' +
       esc(ob) + '</b>. Check which one is right before the handoff.</div>';
@@ -1617,7 +1657,7 @@ function borderLineHTML(leg) {
   const lb = legBorder(leg), ob = ST.border;
   if (!lb) return '<div class="bordline">Through the border: <span class="chip none">' +
     (isComboLeg(leg) ? 'not stored in the combo leg' : 'not filled in the leg') + '</span></div>';
-  const diff = ob && bnorm(ob) !== bnorm(lb);
+  const diff = ob && !borderMatch(lb, ob);
   return '<div class="bordline">Through the border: <b>' + esc(lb) + '</b>' +
     (diff ? ' <span style="color:#8a5a17">· the offer says ' + esc(ob) + '</span>' : '') + '</div>';
 }
