@@ -76,13 +76,6 @@
   .seg button.on{background:var(--brand-soft);color:var(--brand);font-weight:600}
   .seg.missing{border-color:#e0a13a;box-shadow:0 0 0 2px rgba(224,161,58,.18)}
 
-  .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
-  .chip{border:1px solid rgba(55,53,47,.16);background:#fff;border-radius:20px;
-    padding:1px 8px;font:inherit;font-size:10.5px;color:#787774;cursor:pointer;
-    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .1s ease}
-  .chip:hover{background:#f1f6fd;border-color:#b8d4f5;color:#2b4f8f}
-  .chip:active{transform:scale(.98)}
-
   .trow{display:grid;grid-template-columns:1fr 54px 118px 24px;gap:6px;margin-bottom:6px;align-items:center}
   .thead{display:grid;grid-template-columns:1fr 54px 118px 24px;gap:6px;margin-bottom:4px}
   .thead span{font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:#9b9a97}
@@ -307,8 +300,6 @@ function truckOption(t){
   const k=TYPES[t.type];
   return k.name+' — '+k.t+' t · '+k.l+' × '+k.w+' × '+k.h+' m'+(k.note?' ('+k.note+')':'');
 }
-const CROSSINGS = ['Manzhouli','Alashankou','Jimunai','Tacheng','Horgos','Suifenhe'];
-
 /* валюта зашита: CNY */
 const CUR = 'CNY';
 
@@ -471,7 +462,7 @@ function stepRate(){
   return '<h2>Route &amp; rates</h2><p class="lead">Agent, route, transit and the rate per truck. Currency is CNY.</p>'+
   '<div class="grid2">'+
     '<div class="f"><label class="req">From</label><input id="origin" placeholder="City"></div>'+
-    '<div class="f"><label class="req">To</label><input id="dest" placeholder="Border crossing"><div class="chips" id="crossings"></div></div>'+
+    '<div class="f"><label class="req">To</label><input id="dest" placeholder="Border crossing"></div>'+
     '<div class="f"><label class="req">Transit, days</label><div class="row">'+
       '<input id="ttMin" type="number" min="0" class="narrow" placeholder="">'+
       '<span style="flex:0 0 auto;color:#9b9a97;align-self:center">—</span>'+
@@ -537,7 +528,7 @@ function renderStage(){
   sec.classList.remove('anim-in'); void sec.offsetWidth; sec.classList.add('anim-in');
 
   bindFields();
-  if(id==='rate'){ renderCrossings(); renderTrucks(); }
+  if(id==='rate') renderTrucks();
   if(id==='svc') renderServices('svcCN',S.svcCN,'cn');
   if(id==='bsvc') renderServices('svcBS',S.svcBS,'bs');
   if(id==='border') $('bsRate').textContent = fmt(borderRate())+' '+CUR;
@@ -546,15 +537,6 @@ function renderStage(){
 }
 
 /* ─────────── widgets ─────────── */
-function renderCrossings(){
-  const box=$('crossings'); if(!box) return;
-  box.innerHTML = CROSSINGS.map(c=>'<button class="chip" data-c="'+c+'">'+c+'</button>').join('');
-  $$('.chip').forEach(b=>b.onclick=()=>{
-    S.dest=b.dataset.c; save();
-    const d=$('dest'); if(d) d.value=S.dest;   /* точечно: одно поле, весь экран не перерисовываем */
-    renderHeader(); validate();
-  });
-}
 function bindFields(){
   const pairs=[['agent','agent'],['origin','origin'],['dest','dest'],['ttMin','ttMin'],['ttMax','ttMax'],
     ['fapiao','fapiao'],['valid','valid'],['comment','comment'],['agentBS','agentBS'],['bsHandling','bsHandling'],
