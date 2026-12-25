@@ -253,6 +253,8 @@
    данные берутся из ответа leg → context.cargo, в payload не входят и в базу не пишутся.
    24.12.2026 · ADR-101 (F2-18): показ карточки груза убран — он дублировал карточку ноги.
    context.cargo по-прежнему приходит от GAS, но оболочка его не показывает.
+   25.12.2026 · F2-20: поле From без черновика берёт context.origin ноги
+   (запасной — context.loadingPoint заявки), зашитая константа убрана.
    Основа — v12 (11.12.2026): черновик привязан к ноге, а не к типу ноги (ADR-044),
    18.12.2026 — единые анимации, точечные обновления, ссылка «← Back to offer» (offerUrl). */
 
@@ -264,7 +266,7 @@ const GAS_ENDPOINT = 'https://script.google.com/macros/s/AKfycbw3SKOxIIyuHw9BgxG
 /* ─────────── контекст ноги (в жизни приходит из Notion) ─────────── */
 const LEG = {
   modes:['in_china','border'],
-  loadingPoint:'Shangrao, CN',   /* из заявки/ноги — подставляется в From */
+  origin:'',                     /* From: context.origin ноги, запасной — context.loadingPoint (F2-20) */
   ruTrucks:null                  /* из оффера: RU trucks planned — пока не задано */
 };
 
@@ -331,7 +333,7 @@ const STEPS = [
 function defaults(){
   return {
     step:0,
-    agent:'', origin:LEG.loadingPoint, dest:'', ttMin:'', ttMax:'', fapiao:'', valid:'',
+    agent:'', origin:LEG.origin, dest:'', ttMin:'', ttMax:'', fapiao:'', valid:'',
     comment:'',
     mode:'', ltlRate:'',
     trucks:[{type:'',qty:'',cost:''}],
@@ -821,7 +823,7 @@ function mockCall(body){
   if(action==='leg'){
     if(URL_LEG.mock==='error') return {ok:false, code:'NOT_FOUND', message:'Mock: leg not found'};
     const base={ok:true, action:'leg', pageId:URL_LEG.pageId, version:0, status:'Not started',
-      submittedAt:null, context:{origin:'Shangrao, CN', destination:'Manzhouli', loadingPoint:'Shangrao, CN',
+      submittedAt:null, context:{origin:'Chaozhou, Guangdong, CN', destination:'Manzhouli', loadingPoint:'Shangrao, CN',
         requestNumber:'ORD-DEMO',
         cargo:{name:'Household appliances, palletised', weight:18500, volume:62.5, places:24,
           package:'Pallets, stretch-wrapped', hsCode:'8418 10 000 0', incoterms:'DAP', stackable:false}},
@@ -1302,6 +1304,9 @@ async function boot(){
   CTX={ loadingPoint:String(rc.loadingPoint||'').trim(),
         requestNumber:String(rc.requestNumber||'').trim(),
         cargo:(rc.cargo&&typeof rc.cargo==='object')?rc.cargo:null };
+  /* From (F2-20): без черновика — context.origin ноги, запасной — context.loadingPoint заявки.
+     Пусто в обоих — поле остаётся пустым и его надо заполнить; черновик по-прежнему главнее (ADR-044). */
+  LEG.origin=String(rc.origin||'').trim() || CTX.loadingPoint;
   if(URL_LEG.fresh) dropAllDraftsOfLeg();        /* аварийный сброс: только эта нога */
   if(REM.version>0 || REM.status==='Submitted' || REM.status==='Done' || REM.status==='Approved'){ renderRecorded(); return; }
   const d=load();
