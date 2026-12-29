@@ -742,6 +742,32 @@ function svcHTML(o){
   return '<div style="display:flex;gap:10px;align-items:stretch">'+
     col('Included', o.inc, '#22684a')+col('Not included', o.exc, '#b7791f')+'</div>';
 }
+/* F1-52 (29.12.2026): копия для Notion — каждый раздел отдельным заголовком <h3> и своей таблицей.
+   Notion из <h3> делает заголовок, из <table> — таблицу; разбор ИИ не нужен.
+   Услуги Included / Not included — два списка <ul>. */
+function notionHTML(){
+  const CELL='border:1px solid #d9d9d7;padding:4px 7px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:10pt';
+  let out='', buf=[];
+  const flush=()=>{ if(buf.length){ out+='<table><tbody>'+buf.join('')+'</tbody></table>'; buf=[]; } };
+  rows().forEach(r=>{
+    if(r[0]==='__title__'){ flush(); out+='<h2>'+r[1]+'</h2>'; return; }
+    if(r[0]===null){ flush(); out+='<h3>'+r[1]+'</h3>'; return; }
+    if(r[0]==='__svc__'){
+      flush();
+      const inc=(r[1]&&r[1].inc)||[], exc=(r[1]&&r[1].exc)||[];
+      out+='<p><b>Included</b></p><ul>'+(inc.length?inc.map(s=>'<li>'+s+'</li>').join(''):'<li>—</li>')+'</ul>';
+      out+='<p><b>Not included</b></p><ul>'+(exc.length?exc.map(s=>'<li>'+s+'</li>').join(''):'<li>—</li>')+'</ul>';
+      return;
+    }
+    const isTotal=!!r[2];
+    let val=(r[1]==null?'':String(r[1]));
+    if(isTotal) val='<b>'+val.replace(/<\/?b>/gi,'')+'</b>';
+    const lbl=isTotal?'<b>'+r[0]+'</b>':r[0];
+    buf.push('<tr><td style="'+CELL+'">'+lbl+'</td><td style="'+CELL+'">'+val+'</td></tr>');
+  });
+  flush();
+  return out;
+}
 function tableHTML(){
   /* Notion при вставке ломает colspan и flex — только 2 ячейки в каждой строке */
   const cell=(bg,color,weight,size)=>'style="border:1px solid #d9d9d7;padding:6px 9px;vertical-align:top;'+
@@ -1260,6 +1286,8 @@ function validate(){
   $('copyText').style.display = last ? '' : 'none';
   const cc=document.getElementById('copyTableBtn');
   if(cc) cc.style.display = last ? '' : 'none';
+  const cn2=document.getElementById('copyNotionBtn');
+  if(cn2) cn2.style.display = last ? '' : 'none';
   return m.length===0;
 }
 
@@ -1290,6 +1318,14 @@ copyTableBtn.textContent='Copy as table';
 copyTableBtn.style.display='none';
 $('next').insertAdjacentElement('beforebegin', copyTableBtn);
 copyTableBtn.onclick=()=>copyRich(tableHTML(),textOut(),copyTableBtn);
+const copyNotionBtn=document.createElement('button');
+copyNotionBtn.className='btn ghost';
+copyNotionBtn.id='copyNotionBtn';
+copyNotionBtn.textContent='Copy for Notion';
+copyNotionBtn.title='Copy sections as headings + separate tables — paste into Notion';
+copyNotionBtn.style.display='none';
+$('next').insertAdjacentElement('beforebegin', copyNotionBtn);
+copyNotionBtn.onclick=()=>copyRich(notionHTML(),textOut(),copyNotionBtn);
 $('copyText').onclick=()=>copyText(textOut(),$('copyText'));
 
 /* ─────────── старт: спросить сервер, потом решать, что рисовать ─────────── */
