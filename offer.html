@@ -52,6 +52,10 @@
   «Transit · Rate valid until»). Ширина — как в F5-7 (в поля A4).
   С 24.12.2026 (ADR-110, F1-50): в маршруте (clientRouteTxt — Table / Text / Short Offer) соседние
   точки-дубли с вложенностью схлопываются: «Moscow → Moscow, RU — склад» → «Moscow, RU — склад».
+  С 29.12.2026 (F1-52): в блоке Copy the offer — кнопка Notion. Копирует не одну таблицу,
+  а разделы: каждый раздел — отдельный заголовок <h3> и своя <table> (услуги Included / Not included —
+  списком <ul>). При вставке в Notion получаются заголовки и отдельные таблицы без Notion AI.
+  Кнопка Table для Word не изменилась.
   С 25.12.2026 (F1-51, ADR-087): у оффера переход — пара «китайская/соседняя» (Heihe/Blagoveshchensk),
   а в ноге записана только китайская сторона (Heihe). Пульт считает это одним переходом: нога равна
   паре целиком или любой её половине (до или после «/», без учёта регистра и пробелов) — расхождения
@@ -1326,6 +1330,34 @@ function clientTableHTML() {
     body + '</table>';
 }
 
+/* F1-52 (29.12.2026): копия для Notion — каждый раздел отдельным заголовком и своей таблицей.
+   Notion при вставке HTML превращает <h3> в заголовок, а <table> — в таблицу;
+   поэтому разделы не надо резать ИИ. Значения берём те же, что у таблицы для клиента (clientSections).
+   Ячеек с colspan нет: Notion не умеет объединённые ячейки. */
+function clientNotionHTML() {
+  const sections = clientSections();
+  const CELL = 'border:1px solid #d9d9d7;padding:4px 7px;vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:10pt';
+  let out = '';
+  sections.forEach(s => {
+    out += '<h3>' + esc(s.title) + '</h3>';
+    if (s.title === 'Included' || s.title === 'Not included') {
+      const items = s.rows.map(r => (r[1] == null ? '' : r[1])).filter(Boolean);
+      out += '<ul>' + items.map(it => '<li>' + it + '</li>').join('') + '</ul>';
+      return;
+    }
+    out += '<table><tbody>';
+    s.rows.forEach(r => {
+      const label = r[0] == null ? '' : r[0];
+      let val = r[1] == null ? '' : r[1];
+      if (r[2]) val = '<b>' + val.replace(/<\/?b>/gi, '') + '</b>';
+      const lbl = r[2] ? '<b>' + esc(label) + '</b>' : esc(label);
+      out += '<tr><td style="' + CELL + '">' + lbl + '</td><td style="' + CELL + '">' + val + '</td></tr>';
+    });
+    out += '</tbody></table>';
+  });
+  return out;
+}
+
 /* см. ADR-061 */
 function clientText() {
   const o = ST.offer || {};
@@ -1489,6 +1521,7 @@ function salesToolsHTML() {
       '<div class="tline">' +
         '<button class="btn primary" id="copyClientBtn">Table</button>' +
         '<button class="btn ghost" id="copyTextClientBtn">Text</button>' +
+        '<button class="btn ghost" id="copyNotionBtn" title="Copy as sections: headings + separate tables — paste into Notion">Notion</button>' +
         '<button class="btn ghost" id="copyShortBtn">Short Offer</button>' +
         '<button class="btn ghost" id="makeWordBtn" disabled ' +
           'title="Word — coming later (F5-9, ADR-079)">Word</button>' +
@@ -1515,6 +1548,10 @@ function bindSalesTools() {
   const b2 = $('copyTextClientBtn');
   if (b2) b2.onclick = () => {
     copyPlain(clientText(), ok => setCopyMsg(ok ? 'Copied text for client.' : 'Copy failed — select the page and copy manually.', !ok));
+  };
+  const bn = $('copyNotionBtn');
+  if (bn) bn.onclick = () => {
+    copyRich(clientNotionHTML(), clientText(), ok => setCopyMsg(ok ? 'Copied for Notion — paste into a Notion page.' : 'Copy failed — select the page and copy manually.', !ok));
   };
   const b3 = $('copyShortBtn');
   if (b3) b3.onclick = () => {
